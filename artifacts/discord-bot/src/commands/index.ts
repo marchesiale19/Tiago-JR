@@ -120,6 +120,8 @@ commands.set(mines.data.name, mines);
 commands.set(asignarRangoData.name, {
   data: asignarRangoData,
   execute: asignarRangoExecute,
+  });
+
 commands.set(leaderboard.data.name, leaderboard);
 commands.set(racha.data.name, racha);
 commands.set(presencia.data.name, presencia);
