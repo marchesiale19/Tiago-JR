@@ -34,30 +34,21 @@ import * as borrarmision from "./borrarmision";
 import * as resetcasino from "./resetcasino";
 import * as resetinv from "./resetinv";
 import * as economyCommand from "./economy";
-
-// Flujo de ranked
 import * as buscarPartida from "./buscar-partida";
 import * as partida from "./partida";
 import * as registrarPartida from "./registrar-partida";
 import * as sala from "./sala";
 import * as finalizarPartida from "./finalizar-partida";
 import * as supervisorInactivo from "./supervisor-inactivo";
-
-// Gestión de cola
 import * as cancelar from "./cancelar";
 import * as emparejamiento from "./emparejamiento";
-
-// Gestión de temporadas
 import * as abrir from "./abrir";
 import * as cerrar from "./cerrar";
 import * as reputacion from "./reputacion";
 import * as ver from "./ver";
-
-// Sistema de lotería
 import * as loteria from "./loteria";
-
-// Sistema de clear
 import * as clear from "./clear";
+import * as presencia from "./presencia";
 
 export interface BotCommand {
   data: {
@@ -129,11 +120,9 @@ commands.set(mines.data.name, mines);
 commands.set(asignarRangoData.name, {
   data: asignarRangoData,
   execute: asignarRangoExecute,
-});
 commands.set(leaderboard.data.name, leaderboard);
-
-// Racha
 commands.set(racha.data.name, racha);
+commands.set(presencia.data.name, presencia);
 
 /* ============================================================
  * SISTEMA DE MISIONES
