@@ -26,7 +26,6 @@ import * as ahorcado from "./ahorcado";
 import * as tateti from "./tateti";
 import * as ppt from "./ppt";
 import * as mines from "./mines";
-import * as penales from "./penales";
 import * as leaderboard from "./leaderboard";
 import * as racha from "./racha";
 import * as crearMision from "./crearmision";
@@ -118,7 +117,6 @@ commands.set(bomb.data.name, bomb);
 commands.set(tateti.data.name, tateti);
 commands.set(ppt.data.name, ppt);
 commands.set(mines.data.name, mines);
-commands.set(penales.data.name, penales);
 commands.set(asignarRangoData.name, {
   data: asignarRangoData,
   execute: asignarRangoExecute,
