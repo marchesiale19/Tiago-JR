@@ -1243,40 +1243,6 @@ if (
       }
 
       /* ------------------------------------------------------
-      * PENALES
-      * ------------------------------------------------------ */
-
-      if (
-        interaction.customId.startsWith(
-          "penales_",
-        )
-      ) {
-        try {
-          const penalesModule =
-            commands.get(
-              "penales",
-            ) as any;
-
-          if (
-            penalesModule &&
-            typeof penalesModule.handleButton ===
-              "function"
-          ) {
-            await penalesModule.handleButton(
-              interaction,
-            );
-          }
-        } catch (err) {
-          logger.error(
-            { err },
-            "Error handling penales button",
-          );
-        }
-
-        return;
-      }
-      
-      /* ------------------------------------------------------
        * PIEDRA PAPEL TIJERA
        * ------------------------------------------------------ */
 
