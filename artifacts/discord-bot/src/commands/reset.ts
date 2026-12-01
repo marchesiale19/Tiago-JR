@@ -8,14 +8,26 @@ import {
   type ChatInputCommandInteraction,
   type Message,
   type PermissionsBitField,
-  type Role,
+    type Role,
   type Guild,
+  type GuildMember,
 } from "discord.js";
-import { logger } from "../lib/logger";
 
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 750;
 const PAGE_SIZE = 1000;
+
+const ALLOWED_RESET_ROLE_IDS = new Set([
+  "1455419124732657801", // Equipo Administrativo
+  "1451383215603585140", // Owner
+  "1508266687689003039", // Co-Owner
+  "1512634750152478851", // Jefe Staff
+  "1569589134962462790", // Administrador Elite
+  "1522434536796061816", // Desarrollador
+  "1453211902267228160", // Administrador
+  "1509760475653472287", // Administrador [PB]
+  "1522807097920720967", // Manager
+]);
 
 type MemberEntry = {
   user: {
@@ -30,7 +42,6 @@ const sleep = (ms: number): Promise<void> =>
 export const data = new SlashCommandBuilder()
   .setName("reset")
   .setDescription("Limpia un rol de todos los miembros que lo tengan.")
-  .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
   .addSubcommand((subcommand) =>
     subcommand
       .setName("rol")
@@ -43,11 +54,11 @@ export const data = new SlashCommandBuilder()
       ),
   );
 
-function hasManageRoles(permissions: Readonly<PermissionsBitField> | null): boolean {
-  return Boolean(
-    permissions &&
-      (permissions.has(PermissionFlagsBits.ManageRoles) ||
-        permissions.has(PermissionFlagsBits.Administrator)),
+function hasResetAccess(member: GuildMember | null): boolean {
+  if (!member) return false;
+
+  return member.roles.cache.some((role) =>
+    ALLOWED_RESET_ROLE_IDS.has(role.id),
   );
 }
 
@@ -265,13 +276,15 @@ export async function execute(
     return;
   }
 
-  if (!hasManageRoles(interaction.memberPermissions)) {
-    await interaction.reply({
-      content: "❌ Necesitás el permiso **Gestionar roles** para usar este comando.",
-      flags: MessageFlags.Ephemeral,
-    });
-    return;
-  }
+  const member = await interaction.guild.members.fetch(interaction.user.id);
+
+if (!hasResetAccess(member)) {
+  await interaction.reply({
+    content: "❌ No tenés los roles necesarios para utilizar este comando.",
+    flags: MessageFlags.Ephemeral,
+  });
+  return;
+}
 
   const role = interaction.options.getRole("rol", true);
 
@@ -288,12 +301,12 @@ export async function run(message: Message, args: string[]): Promise<void> {
     return;
   }
 
-  if (!hasManageRoles(message.member?.permissions ?? null)) {
-    await message.reply(
-      "❌ Necesitás el permiso **Gestionar roles** para usar este comando.",
-    );
-    return;
-  }
+  if (!hasResetAccess(message.member)) {
+  await message.reply(
+    "❌ No tenés los roles necesarios para utilizar este comando.",
+  );
+  return;
+}
 
   if (args[0]?.toLowerCase() !== "rol" || !args[1]) {
     await message.reply("❌ Uso correcto: `-reset rol @rol` o `-reset rol ID_DEL_ROL`.");
