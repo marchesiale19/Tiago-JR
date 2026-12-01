@@ -69,6 +69,7 @@ const QUESTIONS = [
   "¿Con quién te sueles llevar en el server?",
   "¿Qué aportarías como STAFF?",
   "¿Qué tan activo eres a la semana?",
+  "¿Cuál es tu zona horaria?"
 ];
 
 // Mapeo de roles de niveles por ID, ordenados del mayor al menor.
