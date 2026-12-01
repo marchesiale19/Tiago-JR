@@ -15,6 +15,9 @@ import { logger } from "../lib/logger";
 
 const unb = new UnbClient(process.env.UNBELIEVABOAT_API_KEY as string);
 
+const FREE_PLAY_GUILD_ID = "1563646003058446516";
+const REQUIRED_BET_GUILD_ID = "1437644356977823884";
+
 type Direction = "left" | "center" | "right";
 
 interface PenalMatch {
@@ -50,7 +53,7 @@ const CHOICE_TIMEOUT_MS = 15_000;
 
 export const data = new SlashCommandBuilder()
   .setName("penal")
-  .setDescription("Jugá un penal 1v1 a una sola ronda (15s) apostando frijoles.")
+  .setDescription("Jugá un penal 1v1 a una sola ronda (15s) con o sin apuesta según el server.")
   .addUserOption((option) =>
     option
       .setName("usuario")
@@ -60,9 +63,9 @@ export const data = new SlashCommandBuilder()
   .addIntegerOption((option) =>
     option
       .setName("apuesta")
-      .setDescription("Cantidad de frijoles a apostar (0 para prueba)")
+      .setDescription("Frijoles a apostar (obligatoria en el server principal)")
       .setMinValue(0)
-      .setRequired(true),
+      .setRequired(false),
   );
 
 function buildOpenPanelRow(matchId: string, disabled = false) {
@@ -107,11 +110,16 @@ function buildPublicEmbed(match: PenalMatch) {
   const deadlineUnix = Math.floor(match.expiresAt / 1000);
   const pozoTotal = match.apuesta * 2;
 
+  const betLine =
+    match.apuesta > 0
+      ? `💰 **Apuesta:** \`${match.apuesta.toLocaleString()} Frijoles\` *(Pozo: \`${pozoTotal.toLocaleString()}\`)*\n`
+      : "🎮 **Modalidad:** `Sin apuesta` *(Amistoso)*\n";
+
   return new EmbedBuilder()
     .setColor(0x1f2937)
     .setTitle("⚽ Duelo de Penal • Ronda Única")
     .setDescription(
-      `💰 **Apuesta:** \`${match.apuesta.toLocaleString()} Frijoles\` *(Pozo: \`${pozoTotal.toLocaleString()}\`)*\n` +
+      betLine +
         `⏱️ **Tiempo límite:** <t:${deadlineUnix}:R> (15 segundos)\n\n` +
         `> ⚽ **Tirador:** <@${match.shooterId}> — ${shooterStatus}\n` +
         `> 🧤 **Portero:** <@${match.keeperId}> — ${keeperStatus}`,
@@ -399,7 +407,17 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
   if (!interaction.guildId || !interaction.channel) return;
   const challenger = interaction.user;
   const opponent = interaction.options.getUser("usuario", true);
-  const apuesta = interaction.options.getInteger("apuesta", true);
+  const rawApuesta = interaction.options.getInteger("apuesta", false);
+
+  if (interaction.guildId === REQUIRED_BET_GUILD_ID && (!rawApuesta || rawApuesta <= 0)) {
+    await interaction.reply({
+      content: "❌ En este servidor es obligatorio indicar una cantidad de frijoles mayor a **0** para apostar.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const apuesta = rawApuesta ?? 0;
 
   await startPenal({
     guildId: interaction.guildId,
@@ -417,12 +435,34 @@ export async function run(message: Message, args: string[]): Promise<void> {
 
   const opponent = message.mentions.users.first();
   const cleanArgs = args.filter((arg) => !arg.includes(opponent?.id ?? ""));
-  const apuesta = cleanArgs[0] ? parseInt(cleanArgs[0], 10) : 0;
+  const hasBetArg = cleanArgs.length > 0 && cleanArgs[0] !== "";
+  const parsedBet = hasBetArg ? parseInt(cleanArgs[0], 10) : NaN;
 
-  if (!opponent || isNaN(apuesta) || apuesta < 0) {
-    await message.reply("❌ Uso correcto: `-penal @usuario [apuesta]`");
+  if (!opponent) {
+    await message.reply(
+      message.guildId === REQUIRED_BET_GUILD_ID
+        ? "❌ Uso correcto: `-penal @usuario <apuesta>`"
+        : "❌ Uso correcto: `-penal @usuario [apuesta]`",
+    );
     return;
   }
+
+  if (message.guildId === REQUIRED_BET_GUILD_ID) {
+    if (!hasBetArg || isNaN(parsedBet) || parsedBet <= 0) {
+      await message.reply("❌ En este servidor es obligatorio poner una apuesta mayor a **0** (`-penal @usuario <apuesta>`).");
+      return;
+    }
+  } else if (hasBetArg && (isNaN(parsedBet) || parsedBet < 0)) {
+    await message.reply("❌ La apuesta tiene que ser un número válido mayor o igual a `0`.");
+    return;
+  }
+
+  const apuesta =
+    message.guildId === FREE_PLAY_GUILD_ID && !hasBetArg
+      ? 0
+      : hasBetArg
+        ? parsedBet
+        : 0;
 
   await startPenal({
     guildId: message.guildId,
