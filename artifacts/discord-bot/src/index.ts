@@ -1242,39 +1242,59 @@ if (
         return;
       }
 
+
 /* ------------------------------------------------------
-       * PENAL
-       * ------------------------------------------------------ */
+ * PENAL
+ * ------------------------------------------------------ */
 
-      if (
-        interaction.customId.startsWith(
-          "ppt_",
-        )
-      ) {
-        try {
-          const penalModule =
-            commands.get(
-              "penal",
-            ) as any;
+if (
+  interaction.customId.startsWith(
+    "penal_",
+  )
+) {
+  try {
+    const penalModule =
+      commands.get(
+        "penal",
+      ) as any;
 
-          if (
-            penalModule &&
-            typeof penalModule.handleButton ===
-              "function"
-          ) {
-            await penalModule.handleButton(
-              interaction,
-            );
-          }
-        } catch (err) {
-          logger.error(
-            { err },
-            "Error handling penal button",
-          );
-        }
+    if (
+      penalModule &&
+      typeof penalModule.handleButton ===
+        "function"
+    ) {
+      await penalModule.handleButton(
+        interaction,
+      );
+    } else {
+      logger.error(
+        "No se encontró handleButton en el módulo penal.",
+      );
 
-        return;
+      if (!interaction.replied && !interaction.deferred) {
+        await interaction.reply({
+          content: "❌ No se pudo procesar el botón del penal.",
+          ephemeral: true,
+        });
       }
+    }
+  } catch (err) {
+    logger.error(
+      { err, customId: interaction.customId },
+      "Error handling penal button",
+    );
+
+    if (!interaction.replied && !interaction.deferred) {
+      await interaction.reply({
+        content: "❌ Hubo un error al procesar el penal.",
+        ephemeral: true,
+      }).catch(() => {});
+    }
+  }
+
+  return;
+}
+
 /* ------------------------------------------------------
        * MINES (BUSCAMINAS)
        * ------------------------------------------------------ */
