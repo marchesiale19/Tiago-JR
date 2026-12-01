@@ -1242,8 +1242,8 @@ if (
         return;
       }
 
-      /* ------------------------------------------------------
-       * PIEDRA PAPEL TIJERA
+/* ------------------------------------------------------
+       * PENAL
        * ------------------------------------------------------ */
 
       if (
@@ -1252,30 +1252,29 @@ if (
         )
       ) {
         try {
-          const pptModule =
+          const penalModule =
             commands.get(
-              "piedrapapeltijera",
+              "penal",
             ) as any;
 
           if (
-            pptModule &&
-            typeof pptModule.handleButton ===
+            penalModule &&
+            typeof penalModule.handleButton ===
               "function"
           ) {
-            await pptModule.handleButton(
+            await penalModule.handleButton(
               interaction,
             );
           }
         } catch (err) {
           logger.error(
             { err },
-            "Error handling ppt button",
+            "Error handling penal button",
           );
         }
 
         return;
       }
-
 /* ------------------------------------------------------
        * MINES (BUSCAMINAS)
        * ------------------------------------------------------ */
