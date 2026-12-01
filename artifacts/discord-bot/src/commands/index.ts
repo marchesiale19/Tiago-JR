@@ -24,7 +24,7 @@ import * as luckybox from "./luckybox";
 import * as bomb from "./bomb";
 import * as ahorcado from "./ahorcado";
 import * as tateti from "./tateti";
-import * as ppt from "./ppt";
+import * as penal from "./penal";
 import * as mines from "./mines";
 import * as leaderboard from "./leaderboard";
 import * as racha from "./racha";
@@ -115,7 +115,7 @@ commands.set(luckybox.data.name, luckybox);
 commands.set(ahorcado.data.name, ahorcado);
 commands.set(bomb.data.name, bomb);
 commands.set(tateti.data.name, tateti);
-commands.set(ppt.data.name, ppt);
+commands.set(penal.data.name, penal);
 commands.set(mines.data.name, mines);
 commands.set(asignarRangoData.name, {
   data: asignarRangoData,
