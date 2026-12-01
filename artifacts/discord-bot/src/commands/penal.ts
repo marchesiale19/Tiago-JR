@@ -3,6 +3,7 @@ import {
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
+  MessageFlags,
   SlashCommandBuilder,
   type ChatInputCommandInteraction,
   type ButtonInteraction,
@@ -14,13 +15,19 @@ import { logger } from "../lib/logger";
 
 const unb = new UnbClient(process.env.UNBELIEVABOAT_API_KEY as string);
 
+const PLAY_LABELS: Record<string, string> = {
+  rock: "⚽ Remate",
+  paper: "👟 Regate",
+  scissors: "🧤 Atajada",
+};
+
 export const data = new SlashCommandBuilder()
-  .setName("piedrapapeltijera") 
-  .setDescription("Juega un 1v1 de Piedra, Papel o Tijera apostando frijoles.")
+  .setName("penal")
+  .setDescription("Jugá un 1v1 de duelo de fútbol apostando frijoles.")
   .addUserOption((option) =>
     option
       .setName("usuario")
-      .setDescription("Usuario al que quieres retar")
+      .setDescription("Usuario al que querés retar")
       .setRequired(true),
   )
   .addIntegerOption((option) =>
@@ -50,7 +57,7 @@ function getRoundWinner(choice1: string, choice2: string): number {
   return 2; // Gana jugador 2
 }
 
-async function startPPTChallenge(
+async function startPenalChallenge(
   guildId: string,
   challenger: { id: string; toString(): string },
   opponent: { id: string; bot: boolean; toString(): string },
@@ -58,12 +65,12 @@ async function startPPTChallenge(
   rondasObjetivo: number,
   channel: any,
   isSlash: boolean,
-  interaction?: ChatInputCommandInteraction
+  interaction?: ChatInputCommandInteraction,
 ) {
   if (opponent.bot || opponent.id === challenger.id) {
-    const content = "❌ No puedes retar a un bot o a ti mismo.";
+    const content = "❌ No podés retar a un bot ni a vos mismo, crack.";
     if (isSlash && interaction) {
-      await interaction.reply({ content, ephemeral: true });
+      await interaction.reply({ content, flags: MessageFlags.Ephemeral });
     } else {
       await channel.send({ content });
     }
@@ -83,11 +90,12 @@ async function startPPTChallenge(
     const cashChallenger = balChallenger.cash || 0;
     const cashOpponent = balOpponent.cash || 0;
 
-    const errorMsg = cashChallenger < apuesta
-      ? `❌ No tienes suficientes frijoles para esta apuesta.`
-      : cashOpponent < apuesta
-      ? `❌ El usuario ${opponent.toString()} no tiene suficientes frijoles para igualar tu apuesta de **${apuesta.toLocaleString()}**.`
-      : null;
+    const errorMsg =
+      cashChallenger < apuesta
+        ? "❌ No tenés suficientes frijoles para esta apuesta."
+        : cashOpponent < apuesta
+          ? `❌ ${opponent.toString()} no tiene suficientes frijoles para igualar tu apuesta de **${apuesta.toLocaleString()}**.`
+          : null;
 
     if (errorMsg) {
       if (isSlash && interaction) {
@@ -100,8 +108,13 @@ async function startPPTChallenge(
 
     const embed = new EmbedBuilder()
       .setColor("Orange")
-      .setTitle("✊ 📄 ✂️ ¡Duelo de Piedra, Papel o Tijera!")
-      .setDescription(`${opponent.toString()}, has sido retado por${challenger.toString()}.\n\n💰 **Apuesta en juego:** \`${apuesta.toLocaleString()} Frijoles\`\n🔄 **Rondas para ganar:** \`${rondasObjetivo}\`\n\n*El ganador se lleva el pozo total.* \n⏳ Tienes 10 minutos para aceptar.`);
+      .setTitle("⚽ 👟 🧤 ¡Duelo de Fútbol 1v1!")
+      .setDescription(
+        `${opponent.toString()}, te retó ${challenger.toString()} a un mano a mano en la cancha.\n\n` +
+          `💰 **Apuesta en juego:** \`${apuesta.toLocaleString()} Frijoles\`\n` +
+          `🔄 **Rondas para ganar:** \`${rondasObjetivo}\`\n\n` +
+          `*El ganador se lleva todo el pozo.* \n⏳ Tenés 10 minutos para aceptar.`,
+      );
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
@@ -116,9 +129,10 @@ async function startPPTChallenge(
 
     const payload = { content: opponent.toString(), embeds: [embed], components: [row] };
 
-    const sentMessage = isSlash && interaction
-      ? await interaction.editReply(payload)
-      : await channel.send(payload);
+    const sentMessage =
+      isSlash && interaction
+        ? await interaction.editReply(payload)
+        : await channel.send(payload);
 
     const collector = sentMessage.createMessageComponentCollector({
       time: 10 * 60 * 1000,
@@ -132,7 +146,10 @@ async function startPPTChallenge(
 
       if (action === "reject") {
         if (i.user.id !== targetOpponentId && i.user.id !== targetChallengerId) {
-          await i.reply({ content: "❌ No puedes rechazar este duelo.", ephemeral: true });
+          await i.reply({
+            content: "❌ No podés rechazar este duelo.",
+            flags: MessageFlags.Ephemeral,
+          });
           return;
         }
         await i.update({
@@ -146,7 +163,10 @@ async function startPPTChallenge(
 
       if (action === "accept") {
         if (i.user.id !== targetOpponentId) {
-          await i.reply({ content: "❌ Solo el usuario retado puede aceptar el duelo.", ephemeral: true });
+          await i.reply({
+            content: "❌ Solo el jugador retado puede aceptar el duelo.",
+            flags: MessageFlags.Ephemeral,
+          });
           return;
         }
 
@@ -159,14 +179,22 @@ async function startPPTChallenge(
 
         if ((checkC.cash || 0) < apuesta || (checkO.cash || 0) < apuesta) {
           await i.update({
-            content: "❌ Uno de los jugadores ya no tiene suficientes fondos para cubrir la apuesta.",
+            content: "❌ A alguno de los dos ya no le alcanzan los frijoles para cubrir la apuesta.",
             embeds: [],
             components: [],
           });
           return;
         }
 
-        await runGameSession(i, channel, guildId, targetChallengerId, targetOpponentId, apuesta, rondasObjetivo, sentMessage);
+        await runGameSession(
+          i,
+          channel,
+          guildId,
+          targetChallengerId,
+          targetOpponentId,
+          apuesta,
+          rondasObjetivo,
+        );
       }
     });
 
@@ -175,20 +203,21 @@ async function startPPTChallenge(
         try {
           const expiredEmbed = EmbedBuilder.from(embed)
             .setColor("Grey")
-            .setDescription(`⏱️ **Este duelo ha expirado.** Nadie aceptó la invitación en el tiempo límite de 10 minutos.`);
+            .setDescription(
+              "⏱️ **Este duelo expiró.** Nadie aceptó el reto en los 10 minutos.",
+            );
 
           await sentMessage.edit({
             embeds: [expiredEmbed],
             components: [],
           });
         } catch (err) {
-          logger.error({ err }, "Error al expirar el mensaje de PPT");
+          logger.error({ err }, "Error al expirar el mensaje de penal");
         }
       }
     });
-
   } catch (err: any) {
-    logger.error({ err }, "Error al iniciar duelo de PPT");
+    logger.error({ err }, "Error al iniciar duelo de penal");
     const errMsg = `❌ Ocurrió un error: ${err?.message}`;
     if (isSlash && interaction) {
       await interaction.editReply({ content: errMsg });
@@ -206,19 +235,20 @@ async function runGameSession(
   opponentId: string,
   apuesta: number,
   rondasObjetivo: number,
-  gameMessage: Message
 ) {
   let challengerScore = 0;
   let opponentScore = 0;
   let roundNumber = 1;
 
   await initialInteraction.update({
-    content: `🎮 ¡Duelo en curso entre <@${challengerId}> y <@${opponentId}>!`,
+    content: `⚽ ¡Partido en marcha entre <@${challengerId}> y <@${opponentId}>!`,
     embeds: [
       new EmbedBuilder()
         .setColor("Orange")
-        .setTitle("✊ 📄 ✂️ Duelo en Progreso")
-        .setDescription(`Marcador actual:\n<@${challengerId}>: **${challengerScore}** | <@${opponentId}>: **${opponentScore}**\n\n*Rondas necesarias para ganar:* \`${rondasObjetivo}\``)
+        .setTitle("⚽ 👟 🧤 Duelo en Progreso")
+        .setDescription(
+          `Marcador actual:\n<@${challengerId}>: **${challengerScore}** | <@${opponentId}>: **${opponentScore}**\n\n*Rondas necesarias para ganar:* \`${rondasObjetivo}\``,
+        ),
     ],
     components: [],
   });
@@ -226,17 +256,28 @@ async function runGameSession(
   while (challengerScore < rondasObjetivo && opponentScore < rondasObjetivo) {
     const roundEmbed = new EmbedBuilder()
       .setColor("Orange")
-      .setTitle(`⚔️ Ronda #${roundNumber}`)
-      .setDescription("¡Elige tu jugada en los botones de abajo! Tienes **30 segundos**.\n*Tu elección es secreta y no se puede cambiar.*");
+      .setTitle(`⚔️ Jugada #${roundNumber}`)
+      .setDescription(
+        "¡Elegí tu jugada en los botones de abajo! Tenés **30 segundos**.\n*Tu elección es secreta y no se puede cambiar.*",
+      );
 
     const playRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(`ppt_play_rock_${roundNumber}`).setLabel("Piedra 🪨").setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(`ppt_play_paper_${roundNumber}`).setLabel("Papel 📄").setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId(`ppt_play_scissors_${roundNumber}`).setLabel("Tijera ✂️").setStyle(ButtonStyle.Primary)
+      new ButtonBuilder()
+        .setCustomId(`ppt_play_rock_${roundNumber}`)
+        .setLabel("⚽ Remate")
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`ppt_play_paper_${roundNumber}`)
+        .setLabel("👟 Regate")
+        .setStyle(ButtonStyle.Primary),
+      new ButtonBuilder()
+        .setCustomId(`ppt_play_scissors_${roundNumber}`)
+        .setLabel("🧤 Atajada")
+        .setStyle(ButtonStyle.Primary),
     );
 
     const roundMsg = await channel.send({
-      content: `<@${challengerId}> y <@${opponentId}>, revisen sus opciones.`,
+      content: `<@${challengerId}> y <@${opponentId}>, metan su jugada.`,
       embeds: [roundEmbed],
       components: [playRow],
     });
@@ -250,26 +291,42 @@ async function runGameSession(
 
     roundCollector.on("collect", async (i: ButtonInteraction) => {
       if (i.user.id !== challengerId && i.user.id !== opponentId) {
-        await i.reply({ content: "❌ No eres parte de este duelo.", ephemeral: true });
+        await i.reply({
+          content: "❌ No estás jugando este duelo.",
+          flags: MessageFlags.Ephemeral,
+        });
         return;
       }
 
       const choice = i.customId.split("_")[2];
+      const choiceLabel = PLAY_LABELS[choice] ?? choice.toUpperCase();
 
       if (i.user.id === challengerId) {
         if (challengerChoice) {
-          await i.reply({ content: "❌ Ya elegiste tu jugada para esta ronda y no puedes cambiarla.", ephemeral: true });
+          await i.reply({
+            content: "❌ Ya elegiste tu jugada para esta ronda y no podés cambiarla.",
+            flags: MessageFlags.Ephemeral,
+          });
           return;
         }
         challengerChoice = choice;
-        await i.reply({ content: `✅ Elegiste **${choice.toUpperCase()}**. Esperando al oponente...`, ephemeral: true });
+        await i.reply({
+          content: `✅ Elegiste **${choiceLabel}**. Esperando al rival...`,
+          flags: MessageFlags.Ephemeral,
+        });
       } else if (i.user.id === opponentId) {
         if (opponentChoice) {
-          await i.reply({ content: "❌ Ya elegiste tu jugada para esta ronda y no puedes cambiarla.", ephemeral: true });
+          await i.reply({
+            content: "❌ Ya elegiste tu jugada para esta ronda y no podés cambiarla.",
+            flags: MessageFlags.Ephemeral,
+          });
           return;
         }
         opponentChoice = choice;
-        await i.reply({ content: `✅ Elegiste **${choice.toUpperCase()}**. Esperando al retador...`, ephemeral: true });
+        await i.reply({
+          content: `✅ Elegiste **${choiceLabel}**. Esperando al retador...`,
+          flags: MessageFlags.Ephemeral,
+        });
       }
 
       if (challengerChoice && opponentChoice) {
@@ -287,27 +344,28 @@ async function runGameSession(
 
     if (!challengerChoice || !opponentChoice) {
       await channel.send({
-        content: `⏱️ El tiempo de la ronda expiró porque uno de los jugadores no eligió. ¡Duelo cancelado!`,
+        content: "⏱️ Se terminó el tiempo de la ronda porque uno se colgó. ¡Duelo suspendido!",
       });
       return;
     }
 
     const winner = getRoundWinner(challengerChoice, opponentChoice);
     let roundResultText = "";
-    const emojiMap: Record<string, string> = { rock: "🪨 Piedra", paper: "📄 Papel", scissors: "✂️ Tijera" };
+    const labelC = PLAY_LABELS[challengerChoice] ?? challengerChoice;
+    const labelO = PLAY_LABELS[opponentChoice] ?? opponentChoice;
 
     if (winner === 1) {
       challengerScore++;
-      roundResultText = `🏆 ¡Punto para <@${challengerId}>! (${emojiMap[challengerChoice]} vs ${emojiMap[opponentChoice]})`;
+      roundResultText = `🏆 ¡Punto para <@${challengerId}>! (${labelC} vs ${labelO})`;
     } else if (winner === 2) {
       opponentScore++;
-      roundResultText = `🏆 ¡Punto para <@${opponentId}>! (${emojiMap[opponentChoice]} vs ${emojiMap[challengerChoice]})`;
+      roundResultText = `🏆 ¡Punto para <@${opponentId}>! (${labelO} vs ${labelC})`;
     } else {
-      roundResultText = `🤝 ¡Empate en esta ronda! Ambos sacaron ${emojiMap[challengerChoice]}. Se repetirá.`;
+      roundResultText = `🤝 ¡Empate en esta jugada! Ambos metieron ${labelC}. Se repite.`;
     }
 
     await channel.send({
-      content: `📊 **Resultado de la Ronda ${roundNumber}:**\n${roundResultText}\n\nMarcador parcial: <@${challengerId}> (**${challengerScore}**) - <@${opponentId}> (**${opponentScore}**)`,
+      content: `📊 **Resultado de la Jugada ${roundNumber}:**\n${roundResultText}\n\nMarcador parcial: <@${challengerId}> (**${challengerScore}**) - <@${opponentId}> (**${opponentScore}**)`,
     });
 
     if (winner !== 0) {
@@ -325,13 +383,19 @@ async function runGameSession(
 
     const finalEmbed = new EmbedBuilder()
       .setColor("Green")
-      .setTitle("👑 ¡Fin del Duelo de Piedra, Papel o Tijera!")
-      .setDescription(`¡El gran ganador del duelo es <@${totalWinnerId}>!\n\n💰 **Pozo entregado:** \`${pozoTotal.toLocaleString()} Frijoles\`\n📊 **Marcador final:** ${challengerScore} - ${opponentScore}`);
+      .setTitle("👑 ¡Final del Partido!")
+      .setDescription(
+        `¡El gran ganador del duelo es <@${totalWinnerId}>!\n\n` +
+          `💰 **Pozo entregado:** \`${pozoTotal.toLocaleString()} Frijoles\`\n` +
+          `📊 **Marcador final:** ${challengerScore} - ${opponentScore}`,
+      );
 
     await channel.send({ embeds: [finalEmbed] });
   } catch (err) {
-    logger.error({ err }, "Error al transferir los frijoles en el duelo de PPT");
-    await channel.send({ content: "⚠️ Hubo un error al procesar la transferencia de los frijoles con UnbelievableBoat." });
+    logger.error({ err }, "Error al transferir los frijoles en el duelo de penal");
+    await channel.send({
+      content: "⚠️ Hubo un error al transferir los frijoles con UnbelievableBoat.",
+    });
   }
 }
 
@@ -342,24 +406,40 @@ export async function execute(interaction: ChatInputCommandInteraction): Promise
   const apuesta = interaction.options.getInteger("apuesta", true);
   const rondas = interaction.options.getInteger("rondas", true);
 
-  await startPPTChallenge(interaction.guildId, challenger, opponent, apuesta, rondas, interaction.channel, true, interaction);
+  await startPenalChallenge(
+    interaction.guildId,
+    challenger,
+    opponent,
+    apuesta,
+    rondas,
+    interaction.channel,
+    true,
+    interaction,
+  );
 }
 
 export async function run(message: Message, args: string[]): Promise<void> {
   if (!message.guildId) return;
 
   const opponent = message.mentions.users.first();
-  const cleanArgs = args.filter(arg => !arg.includes(opponent?.id ?? ""));
+  const cleanArgs = args.filter((arg) => !arg.includes(opponent?.id ?? ""));
   const apuesta = parseInt(cleanArgs[0], 10);
   const rondas = parseInt(cleanArgs[1], 10);
 
   if (!opponent || isNaN(apuesta) || isNaN(rondas)) {
-    await message.reply("❌ Uso correcto: `-ppt @usuario <apuesta> <rondas>`");
+await message.reply("❌ Uso correcto: `-penal @usuario <apuesta> <rondas>`");
     return;
   }
 
-  await startPPTChallenge(message.guildId, message.author, opponent, apuesta, rondas, message.channel, false);
+  await startPenalChallenge(
+    message.guildId,
+    message.author,
+    opponent,
+    apuesta,
+    rondas,
+    message.channel,
+    false,
+  );
 }
 
 export async function handleButton(_interaction: ButtonInteraction): Promise<void> {}
-
