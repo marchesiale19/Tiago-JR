@@ -49,11 +49,12 @@ const DIRECTION_BUTTON_LABEL: Record<Direction, string> = {
   right: "➡️ Derecha",
 };
 
-const CHOICE_TIMEOUT_MS = 15_000;
+const CHOICE_TIMEOUT_MS = 15 * 60 * 1000;
+const CHOICE_TIMEOUT_LABEL = "15 minutos";
 
 export const data = new SlashCommandBuilder()
   .setName("penal")
-  .setDescription("Jugá un penal 1v1 a una sola ronda (15s) con o sin apuesta según el server.")
+  .setDescription("Jugá un penal 1v1 a una sola ronda (15 mins).")
   .addUserOption((option) =>
     option
       .setName("usuario")
@@ -120,8 +121,8 @@ function buildPublicEmbed(match: PenalMatch) {
     .setTitle("⚽ Duelo de Penal • Ronda Única")
     .setDescription(
       betLine +
-        `⏱️ **Tiempo límite:** <t:${deadlineUnix}:R> (15 segundos)\n\n` +
-        `> ⚽ **Tirador:** <@${match.shooterId}> — ${shooterStatus}\n` +
+`⏱️ **Tiempo límite:** <t:${deadlineUnix}:R> (15 minutos de inactividad)\n\n` +
+      `> ⚽ **Tirador:** <@${match.shooterId}> — ${shooterStatus}\n` +
         `> 🧤 **Portero:** <@${match.keeperId}> — ${keeperStatus}`,
     )
     .setFooter({ text: "Abrí tu botón privado acá mismo y elegí antes de que venza el tiempo" });
@@ -215,6 +216,79 @@ async function resolvePenal(
   });
 }
 
+
+async function expireMatch(
+  client: ChatInputCommandInteraction["client"],
+  matchId: string,
+): Promise<void> {
+  const current = activeMatches.get(matchId);
+  if (!current || current.resolved) return;
+
+  current.resolved = true;
+  activeMatches.delete(matchId);
+
+  let title = "⌛ Tiempo cumplido — Sin ganador";
+  let description =
+    `Pasaron los **${CHOICE_TIMEOUT_LABEL}** sin interacciones. Ninguno eligió y no se movieron frijoles.`;
+
+  if (current.shooterChoice && !current.keeperChoice) {
+    const econ = await settleFrijoles({
+      guildId: current.guildId,
+      winnerId: current.shooterId,
+      loserId: current.keeperId,
+      apuesta: current.apuesta,
+    });
+
+    title = "⚽ ¡GOOOOL! El portero no llegó a tiempo";
+    description =
+      `El tirador <@${current.shooterId}> eligió **${DIRECTION_TEXT[current.shooterChoice]}**, ` +
+      `pero <@${current.keeperId}> no interactuó durante ${CHOICE_TIMEOUT_LABEL}.\n🔥 **Gana <@${current.shooterId}>.**` +
+      (current.apuesta > 0 && econ.ok
+        ? `\n💰 **Pozo:** \`${econ.pozoTotal.toLocaleString()} Frijoles\``
+        : "");
+  } else if (!current.shooterChoice && current.keeperChoice) {
+    const econ = await settleFrijoles({
+      guildId: current.guildId,
+      winnerId: current.keeperId,
+      loserId: current.shooterId,
+      apuesta: current.apuesta,
+    });
+
+    title = "🧤 ¡Atajada! El tirador no pateó a tiempo";
+    description =
+      `El portero <@${current.keeperId}> eligió **${DIRECTION_TEXT[current.keeperChoice]}**, ` +
+      `pero <@${current.shooterId}> no interactuó durante ${CHOICE_TIMEOUT_LABEL}.\n🧤 **Gana <@${current.keeperId}>.**` +
+      (current.apuesta > 0 && econ.ok
+        ? `\n💰 **Pozo:** \`${econ.pozoTotal.toLocaleString()} Frijoles\``
+        : "");
+  }
+
+  const timeoutEmbed = new EmbedBuilder()
+    .setColor(0x4b5563)
+    .setTitle(title)
+    .setDescription(description)
+    .setTimestamp();
+
+  await editMatchMessage(client, current, {
+    content: null,
+    embeds: [timeoutEmbed],
+    components: buildOpenPanelRow(current.matchId, true),
+  });
+}
+
+function resetMatchTimer(
+  client: ChatInputCommandInteraction["client"],
+  match: PenalMatch,
+): void {
+  clearTimeout(match.timer);
+
+  match.expiresAt = Date.now() + CHOICE_TIMEOUT_MS;
+
+  match.timer = setTimeout(() => {
+    void expireMatch(client, match.matchId);
+  }, CHOICE_TIMEOUT_MS);
+}
+
 async function createMatch(params: {
   client: ChatInputCommandInteraction["client"];
   guildId: string;
@@ -226,7 +300,6 @@ async function createMatch(params: {
 }): Promise<PenalMatch> {
   const { client, guildId, channelId, messageId, shooterId, keeperId, apuesta } = params;
   const matchId = `${channelId}_${messageId}`;
-  const expiresAt = Date.now() + CHOICE_TIMEOUT_MS;
 
   const match: PenalMatch = {
     matchId,
@@ -236,67 +309,14 @@ async function createMatch(params: {
     shooterId,
     keeperId,
     apuesta,
-    expiresAt,
+    expiresAt: Date.now() + CHOICE_TIMEOUT_MS,
     resolved: false,
     timer: null as unknown as NodeJS.Timeout,
   };
 
-  match.timer = setTimeout(() => {
-    void (async () => {
-      const current = activeMatches.get(matchId);
-      if (!current || current.resolved) return;
-      current.resolved = true;
-      activeMatches.delete(matchId);
-
-      let title = "⌛ Tiempo cumplido — Sin ganador";
-      let description =
-        "Pasaron los **15 segundos** y ninguno de los dos eligió. No se movieron frijoles.";
-
-      if (current.shooterChoice && !current.keeperChoice) {
-        const econ = await settleFrijoles({
-          guildId: current.guildId,
-          winnerId: current.shooterId,
-          loserId: current.keeperId,
-          apuesta: current.apuesta,
-        });
-        title = "⚽ ¡GOOOOL! El portero no llegó a tiempo";
-        description =
-          `El tirador <@${current.shooterId}> eligió **${DIRECTION_TEXT[current.shooterChoice]}**, ` +
-          `pero <@${current.keeperId}> no eligió en 15 segundos.\n🔥 **Gana <@${current.shooterId}>.**` +
-          (current.apuesta > 0 && econ.ok
-            ? `\n💰 **Pozo:** \`${econ.pozoTotal.toLocaleString()} Frijoles\``
-            : "");
-      } else if (!current.shooterChoice && current.keeperChoice) {
-        const econ = await settleFrijoles({
-          guildId: current.guildId,
-          winnerId: current.keeperId,
-          loserId: current.shooterId,
-          apuesta: current.apuesta,
-        });
-        title = "🧤 ¡Atajada! El tirador no pateó a tiempo";
-        description =
-          `El portero <@${current.keeperId}> eligió **${DIRECTION_TEXT[current.keeperChoice]}**, ` +
-          `pero <@${current.shooterId}> no eligió en 15 segundos.\n🧤 **Gana <@${current.keeperId}>.**` +
-          (current.apuesta > 0 && econ.ok
-            ? `\n💰 **Pozo:** \`${econ.pozoTotal.toLocaleString()} Frijoles\``
-            : "");
-      }
-
-      const timeoutEmbed = new EmbedBuilder()
-        .setColor(0x4b5563)
-        .setTitle(title)
-        .setDescription(description)
-        .setTimestamp();
-
-      await editMatchMessage(client, current, {
-        content: null,
-        embeds: [timeoutEmbed],
-        components: buildOpenPanelRow(current.matchId, true),
-      });
-    })();
-  }, CHOICE_TIMEOUT_MS);
-
   activeMatches.set(matchId, match);
+  resetMatchTimer(client, match);
+
   return match;
 }
 
@@ -366,7 +386,7 @@ async function startPenal(params: {
     };
 
     const initialPayload = {
-      content: `<@${challenger.id}> y <@${opponent.id}> — ¡Tienen **15 segundos** para elegir!`,
+      content: `<@${challenger.id}> y <@${opponent.id}> — ¡Tienen **15 minutos** para elegir!`,
       embeds: [buildPublicEmbed(baseMatch)],
       components: buildOpenPanelRow("pending", false),
     };
@@ -388,7 +408,7 @@ async function startPenal(params: {
     });
 
     await sentMessage.edit({
-      content: `<@${challenger.id}> y <@${opponent.id}> — ¡Tienen **15 segundos** para elegir!`,
+      content: `<@${challenger.id}> y <@${opponent.id}> — ¡Tienen **15 minutos** para elegir!`,
       embeds: [buildPublicEmbed(match)],
       components: buildOpenPanelRow(match.matchId, false),
     });
@@ -487,7 +507,7 @@ export async function handleButton(interaction: ButtonInteraction): Promise<void
     const match = activeMatches.get(matchId);
     if (!match || match.resolved) {
       await interaction.reply({
-        content: "❌ Este penal ya terminó o se vencieron los 15 segundos.",
+        content: "❌ Este penal ya terminó o se vencieron los 15 minutos.",
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -503,6 +523,14 @@ export async function handleButton(interaction: ButtonInteraction): Promise<void
       });
       return;
     }
+
+    resetMatchTimer(interaction.client, match);
+
+await editMatchMessage(interaction.client, match, {
+  content: `<@${match.shooterId}> y <@${match.keeperId}> — ¡Tienen **15 minutos de inactividad** para elegir!`,
+  embeds: [buildPublicEmbed(match)],
+  components: buildOpenPanelRow(match.matchId, false),
+});
 
     const existing = isShooterBtn ? match.shooterChoice : match.keeperChoice;
     if (existing) {
@@ -537,7 +565,7 @@ export async function handleButton(interaction: ButtonInteraction): Promise<void
     const match = activeMatches.get(matchId);
     if (!match || match.resolved) {
       await interaction.update({
-        content: "❌ Este penal ya terminó o se vencieron los 15 segundos.",
+        content: "❌ Este penal ya terminó o se vencieron los 15 minutos.",
         components: [],
       });
       return;
@@ -551,6 +579,8 @@ export async function handleButton(interaction: ButtonInteraction): Promise<void
       });
       return;
     }
+
+    resetMatchTimer(interaction.client, match);
 
     const already = role === "shooter" ? match.shooterChoice : match.keeperChoice;
     if (already) {
@@ -576,7 +606,7 @@ export async function handleButton(interaction: ButtonInteraction): Promise<void
       await resolvePenal(interaction, match);
     } else {
       await editMatchMessage(interaction.client, match, {
-        content: `<@${match.shooterId}> y <@${match.keeperId}> — ¡Tienen **15 segundos** para elegir!`,
+        content: `<@${match.shooterId}> y <@${match.keeperId}> — ¡Tienen **15 minutos** para elegir!`,
         embeds: [buildPublicEmbed(match)],
         components: buildOpenPanelRow(match.matchId, false),
       });
