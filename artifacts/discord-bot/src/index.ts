@@ -39,6 +39,7 @@ import {
   handleAntiFarmVoiceUpdate,
   ANTI_FARM_BUTTON_PREFIX,
 } from "./services/AntiFarmService";
+import { handleBoosterMemberUpdate } from "./commands/topboosters";
 
 /* ============================================================
  * RENDER / HTTP HEALTH SERVER
@@ -2904,6 +2905,14 @@ client.on(
     oldMember,
     newMember,
   ) => {
+    try {
+      await handleBoosterMemberUpdate(oldMember, newMember);
+    } catch (err) {
+      logger.error(
+        { err, userId: newMember.id },
+        "Error updating booster points in GuildMemberUpdate",
+      );
+    }
     const role =
       newMember.guild.roles.cache.get(
         POSTULADOS_ROLE_ID,
