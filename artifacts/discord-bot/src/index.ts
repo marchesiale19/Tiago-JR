@@ -3393,6 +3393,10 @@ async function registrarComandosGlobales() {
   try {
     const rest = new REST().setToken(discordToken);
     const body = Array.from(commands.values()).map((c) => c.data.toJSON());
+    console.log(
+  "📋 Comandos enviados:",
+  body.map((command) => command.name).join(", "),
+);
 
     await rest.put(Routes.applicationCommands(clientId), { body });
     console.log("✅ Comandos registrados correctamente en Discord.");
