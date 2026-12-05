@@ -50,6 +50,7 @@ import * as ver from "./ver";
 import * as loteria from "./loteria";
 import * as clear from "./clear";
 import * as presencia from "./presencia";
+import * as jackpot from "./jackpot";
 import * as topboosters from "./topboosters";
 
 export interface BotCommand {
@@ -128,6 +129,7 @@ commands.set(asignarRangoData.name, {
 commands.set(leaderboard.data.name, leaderboard);
 commands.set(racha.data.name, racha);
 commands.set(presencia.data.name, presencia);
+commands.set(jackpot.data.name, jackpot);
 commands.set(topboosters.data.name, topboosters);
 
 /* ============================================================
