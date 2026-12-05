@@ -156,9 +156,9 @@ function formatRemainingTime(milliseconds: number): string {
 
 function formatMachineBoard(reels: readonly string[]): string {
   return [
-    "╔═══════════════╗",
+    "╔═══════════════════════╗",
     `║  ${reels[0]}  │  ${reels[1]}  │  ${reels[2]}  ║`,
-    "╚═══════════════╝",
+    "╚═══════════════════════╝",
   ].join("\n");
 }
 
