@@ -13,6 +13,10 @@ if (!clientId) {
 }
 
 const body = commands.map((command) => command.data.toJSON());
+logger.info(
+  { commands: body.map((command) => command.name) },
+  "Slash commands included in deployment",
+);
 
 const rest = new REST().setToken(token);
 
