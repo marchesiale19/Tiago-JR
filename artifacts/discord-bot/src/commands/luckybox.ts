@@ -4631,14 +4631,26 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(message.author.id);
   }
 
 if (sub === "repartir") {
-    await handleLuckyboxRepartir(
-      (options) => message.reply(options),
-      message.guild,
-      message.author,
-    );
+  const mentionedUsers = Array.from(message.mentions.users.values());
 
+  if (mentionedUsers.length !== 3) {
+    await message.reply(
+      "❌ Uso correcto: `-luckybox repartir @usuario1 @usuario2 @usuario3` (tenés que mencionar exactamente a **3 usuarios**).",
+    );
     return;
   }
+
+  await handleLuckyboxRepartir(
+    (options) => message.reply(options),
+    message.guild,
+    message.author,
+    mentionedUsers[0],
+    mentionedUsers[1],
+    mentionedUsers[2],
+  );
+
+  return;
+}
   
   if (sub === "dar") {
     const mentionedUser =
