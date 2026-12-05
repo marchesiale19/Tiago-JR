@@ -563,6 +563,43 @@ const EVENT_ORGANIZER_BOXES = [
 
 const BRAZIL_TIME_ZONE = "America/Cuiaba";
 
+function getBrazilNoonCycleInfo(now = new Date()): {
+  cycleKey: string;
+  nextNoonUnix: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: BRAZIL_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+
+  const map = Object.fromEntries(
+    parts.filter((p) => p.type !== "literal").map((p) => [p.type, p.value]),
+  );
+
+  const hour = Number(map.hour ?? "0");
+  const [year, month, day] = `${map.year}-${map.month}-${map.day}`
+    .split("-")
+    .map(Number);
+
+  const cycleStartUtc = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  if (hour < 12) {
+    cycleStartUtc.setUTCDate(cycleStartUtc.getUTCDate() - 1);
+  }
+
+  const nextNoonUtc = new Date(cycleStartUtc.getTime());
+  nextNoonUtc.setUTCDate(nextNoonUtc.getUTCDate() + 1);
+
+  return {
+    cycleKey: cycleStartUtc.toISOString().slice(0, 10),
+    nextNoonUnix: Math.floor(nextNoonUtc.getTime() / 1000),
+  };
+}
+
 interface OrganizerDropCycle {
   cycleKey: string;
   used: number;
