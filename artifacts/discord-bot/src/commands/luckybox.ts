@@ -568,55 +568,93 @@ interface OrganizerDropCycle {
   used: number;
 }
 
-const organizerDropUsageStore: Record<string, OrganizerDropCycle> = {};
+const ORGANIZER_DROP_USAGE_FILE = path.join(
+  process.cwd(),
+  "data",
+  "luckybox-organizer-drops.json",
+);
 
-function getBrazilNoonCycleInfo(now = new Date()): {
-  cycleKey: string;
-  nextNoonUnix: number;
-} {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: BRAZIL_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(now);
+let organizerDropUsageStore: Record<string, OrganizerDropCycle> = {};
+let organizerDropUsageLoaded = false;
+let organizerDropUsageLoadPromise: Promise<void> | null = null;
+let organizerDropUsageWriteQueue: Promise<void> = Promise.resolve();
 
-  const map = Object.fromEntries(
-    parts.filter((p) => p.type !== "literal").map((p) => [p.type, p.value]),
-  );
+async function loadOrganizerDropUsage(): Promise<void> {
+  if (organizerDropUsageLoaded) return;
 
-  const hour = Number(map.hour ?? "0");
-  const [year, month, day] = `${map.year}-${map.month}-${map.day}`
-    .split("-")
-    .map(Number);
-
-  const cycleStartUtc = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
-  if (hour < 12) {
-    cycleStartUtc.setUTCDate(cycleStartUtc.getUTCDate() - 1);
+  if (organizerDropUsageLoadPromise) {
+    return organizerDropUsageLoadPromise;
   }
 
-  const nextNoonUtc = new Date(cycleStartUtc.getTime());
-  nextNoonUtc.setUTCDate(nextNoonUtc.getUTCDate() + 1);
+  organizerDropUsageLoadPromise = (async () => {
+    try {
+      const raw = await readFile(ORGANIZER_DROP_USAGE_FILE, "utf8");
+      const parsed = JSON.parse(raw);
 
-  return {
-    cycleKey: cycleStartUtc.toISOString().slice(0, 10),
-    nextNoonUnix: Math.floor(nextNoonUtc.getTime() / 1000),
-  };
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        organizerDropUsageStore = parsed as Record<string, OrganizerDropCycle>;
+      } else {
+        organizerDropUsageStore = {};
+      }
+    } catch (err: any) {
+      if (err?.code !== "ENOENT") {
+        logger.warn(
+          { err, file: ORGANIZER_DROP_USAGE_FILE },
+          "No se pudo leer el archivo de drops de organizadores. Se iniciará uno nuevo.",
+        );
+      }
+
+      organizerDropUsageStore = {};
+    } finally {
+      organizerDropUsageLoaded = true;
+      organizerDropUsageLoadPromise = null;
+    }
+  })();
+
+  return organizerDropUsageLoadPromise;
 }
 
-function getOrganizerRemainingDrops(guildId: string, userId: string): {
+async function saveOrganizerDropUsage(): Promise<void> {
+  organizerDropUsageWriteQueue = organizerDropUsageWriteQueue
+    .then(async () => {
+      const directory = path.dirname(ORGANIZER_DROP_USAGE_FILE);
+      await mkdir(directory, { recursive: true });
+      const temporaryFile = `${ORGANIZER_DROP_USAGE_FILE}.tmp`;
+
+      await writeFile(
+        temporaryFile,
+        JSON.stringify(organizerDropUsageStore, null, 2),
+        "utf8",
+      );
+
+      await rename(temporaryFile, ORGANIZER_DROP_USAGE_FILE);
+    })
+    .catch((err) => {
+      logger.error(
+        { err, file: ORGANIZER_DROP_USAGE_FILE },
+        "No se pudo guardar el uso de drops de organizadores.",
+      );
+    });
+
+  return organizerDropUsageWriteQueue;
+}
+
+async function getOrganizerRemainingDrops(
+  guildId: string,
+  userId: string,
+): Promise<{
   remaining: number;
   nextNoonUnix: number;
-} {
+}> {
+  await loadOrganizerDropUsage();
+
   const key = `${guildId}:${userId}`;
   const { cycleKey, nextNoonUnix } = getBrazilNoonCycleInfo(new Date());
   const current = organizerDropUsageStore[key];
 
   if (!current || current.cycleKey !== cycleKey) {
     organizerDropUsageStore[key] = { cycleKey, used: 0 };
+    await saveOrganizerDropUsage();
     return { remaining: EVENT_ORGANIZER_MAX_DROPS, nextNoonUnix };
   }
 
@@ -626,17 +664,21 @@ function getOrganizerRemainingDrops(guildId: string, userId: string): {
   };
 }
 
-function consumeOrganizerDrop(guildId: string, userId: string): void {
+async function consumeOrganizerDrop(guildId: string, userId: string): Promise<void> {
+  await loadOrganizerDropUsage();
+
   const key = `${guildId}:${userId}`;
   const { cycleKey } = getBrazilNoonCycleInfo(new Date());
   const current = organizerDropUsageStore[key];
 
   if (!current || current.cycleKey !== cycleKey) {
     organizerDropUsageStore[key] = { cycleKey, used: 1 };
+    await saveOrganizerDropUsage();
     return;
   }
 
   current.used += 1;
+  await saveOrganizerDropUsage();
 }
 
 /* ========================================================================== */
@@ -4404,7 +4446,7 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(message.author.id);
         return;
       }
 
-      const quota = getOrganizerRemainingDrops(
+      const quota = await getOrganizerRemainingDrops(
         message.guild.id,
         message.author.id,
       );
@@ -4427,23 +4469,49 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(message.author.id);
         return;
       }
 
+      const organizerChannelIds = [
+        "1572011359170863306",
+        "1483361912904224799",
+      ] as const;
+
+      const selectedChannelId =
+        organizerChannelIds[
+          Math.floor(Math.random() * organizerChannelIds.length)
+        ];
+
+      const fetchedChannel = await message.guild.channels
+        .fetch(selectedChannelId)
+        .catch(() => null);
+
+      if (
+        !fetchedChannel ||
+        !fetchedChannel.isTextBased() ||
+        !("send" in fetchedChannel)
+      ) {
+        await message.reply(
+          "❌ No se pudo obtener un canal de texto válido para el drop de eventos.",
+        );
+        return;
+      }
+
       const randomCaja =
         EVENT_ORGANIZER_BOXES[
           Math.floor(Math.random() * EVENT_ORGANIZER_BOXES.length)
         ];
 
-      consumeOrganizerDrop(message.guild.id, message.author.id);
+      await consumeOrganizerDrop(message.guild.id, message.author.id);
 
-      await handleLuckyboxDrop(
+     await handleLuckyboxDrop(
         (options) => message.reply(options),
         message.guild,
         message.author,
         randomCaja,
-        message.channel,
+        fetchedChannel,
       );
 
       return;
     }
+
     // Si es Sowi (Booster), mantiene su canal exclusivo
     if (isBoosterUser) {
       const cajaArguments = args.slice(offset).join(" ").trim();
