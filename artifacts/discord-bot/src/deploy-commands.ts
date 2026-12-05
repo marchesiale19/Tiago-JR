@@ -17,13 +17,14 @@ const body = commands.map((command) => command.data.toJSON());
 const rest = new REST().setToken(token);
 
 async function main() {
-  const guildId = "1437644356977823884"; // Tu ID de servidor para registro instantáneo
-  logger.info({ count: body.length, guildId }, "Registering guild slash commands");
+  logger.info({ count: body.length }, "Registering global slash commands");
 
-  // Cambiamos Routes.applicationCommands por Routes.applicationGuildCommands
-  await rest.put(Routes.applicationGuildCommands(clientId as string, guildId), { body });
+  await rest.put(
+    Routes.applicationCommands(clientId as string),
+    { body },
+  );
 
-  logger.info("Guild slash commands registered successfully");
+  logger.info("Global slash commands registered successfully");
 }
 
 main().catch((err) => {
