@@ -22,6 +22,9 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+
 import pkg from "unb-api";
 const { Client: UnbClient } = pkg;
 
@@ -159,6 +162,176 @@ const SPECIAL_BOMB_USER_IDS = new Set([
 ]);
 const BOMB_BOOSTER_CHANNEL_ID = "1453079776951537835";
 const BOMB_BOOSTER_ROLE_ID = "1453071091340808466";
+const BOMB_EVENT_ORGANIZER_ROLE_ID = "1557150990166134836";
+const BOMB_EVENT_ORGANIZER_MAX_DROPS = 3;
+const BOMB_EVENT_ORGANIZER_CHANNEL_IDS = [
+  "1572011359170863306",
+  "1483361912904224799",
+] as const;
+const BOMB_EVENT_ORGANIZER_TYPES = [
+  "comun",
+  "raro",
+  "epico",
+] as const satisfies readonly BombType[];
+
+const BOMB_ORGANIZER_DROPS_FILE = path.join(
+  process.cwd(),
+  "data",
+  "bomb-organizer-drops.json",
+);
+
+interface BombOrganizerCycle {
+  cycleKey: string;
+  used: number;
+}
+
+let bombOrganizerDropStore: Record<string, BombOrganizerCycle> = {};
+let bombOrganizerDropLoaded = false;
+let bombOrganizerDropLoadPromise: Promise<void> | null = null;
+let bombOrganizerDropWriteQueue: Promise<void> = Promise.resolve();
+
+function getBrazilNoonCycleInfo(now = new Date()): {
+  cycleKey: string;
+  nextNoonUnix: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Cuiaba",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+
+  const map = Object.fromEntries(
+    parts.filter((p) => p.type !== "literal").map((p) => [p.type, p.value]),
+  );
+
+  const hour = Number(map.hour ?? "0");
+  const [year, month, day] = `${map.year}-${map.month}-${map.day}`
+    .split("-")
+    .map(Number);
+
+  const cycleStartUtc = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  if (hour < 12) {
+    cycleStartUtc.setUTCDate(cycleStartUtc.getUTCDate() - 1);
+  }
+
+  const nextNoonUtc = new Date(cycleStartUtc.getTime());
+  nextNoonUtc.setUTCDate(nextNoonUtc.getUTCDate() + 1);
+
+  return {
+    cycleKey: cycleStartUtc.toISOString().slice(0, 10),
+    nextNoonUnix: Math.floor(nextNoonUtc.getTime() / 1000),
+  };
+}
+
+async function loadBombOrganizerDrops(): Promise<void> {
+  if (bombOrganizerDropLoaded) return;
+
+  if (bombOrganizerDropLoadPromise) {
+    return bombOrganizerDropLoadPromise;
+  }
+
+  bombOrganizerDropLoadPromise = (async () => {
+    try {
+      if (existsSync(BOMB_ORGANIZER_DROPS_FILE)) {
+        const raw = readFileSync(BOMB_ORGANIZER_DROPS_FILE, "utf8");
+        const parsed = JSON.parse(raw);
+
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          bombOrganizerDropStore = parsed as Record<string, BombOrganizerCycle>;
+        } else {
+          bombOrganizerDropStore = {};
+        }
+      } else {
+        bombOrganizerDropStore = {};
+      }
+    } catch (error) {
+      logger.error(
+        { error, file: BOMB_ORGANIZER_DROPS_FILE },
+        "No se pudieron cargar los drops de organizadores de bombas.",
+      );
+      bombOrganizerDropStore = {};
+    } finally {
+      bombOrganizerDropLoaded = true;
+      bombOrganizerDropLoadPromise = null;
+    }
+  })();
+
+  return bombOrganizerDropLoadPromise;
+}
+
+async function saveBombOrganizerDrops(): Promise<void> {
+  bombOrganizerDropWriteQueue = bombOrganizerDropWriteQueue
+    .then(async () => {
+      const directory = path.dirname(BOMB_ORGANIZER_DROPS_FILE);
+      await mkdir(directory, { recursive: true });
+      const temporaryFile = `${BOMB_ORGANIZER_DROPS_FILE}.tmp`;
+
+      await writeFile(
+        temporaryFile,
+        JSON.stringify(bombOrganizerDropStore, null, 2),
+        "utf8",
+      );
+
+      await rename(temporaryFile, BOMB_ORGANIZER_DROPS_FILE);
+    })
+    .catch((error) => {
+      logger.error(
+        { error, file: BOMB_ORGANIZER_DROPS_FILE },
+        "No se pudo guardar el uso de drops de organizadores de bombas.",
+      );
+    });
+
+  return bombOrganizerDropWriteQueue;
+}
+
+async function getBombOrganizerQuota(
+  guildId: string,
+  userId: string,
+): Promise<{
+  remaining: number;
+  nextNoonUnix: number;
+}> {
+  await loadBombOrganizerDrops();
+
+  const key = `${guildId}:${userId}`;
+  const { cycleKey, nextNoonUnix } = getBrazilNoonCycleInfo(new Date());
+  const current = bombOrganizerDropStore[key];
+
+  if (!current || current.cycleKey !== cycleKey) {
+    bombOrganizerDropStore[key] = { cycleKey, used: 0 };
+    await saveBombOrganizerDrops();
+    return { remaining: BOMB_EVENT_ORGANIZER_MAX_DROPS, nextNoonUnix };
+  }
+
+  return {
+    remaining: Math.max(0, BOMB_EVENT_ORGANIZER_MAX_DROPS - current.used),
+    nextNoonUnix,
+  };
+}
+
+async function consumeBombOrganizerDrop(
+  guildId: string,
+  userId: string,
+): Promise<void> {
+  await loadBombOrganizerDrops();
+
+  const key = `${guildId}:${userId}`;
+  const { cycleKey } = getBrazilNoonCycleInfo(new Date());
+  const current = bombOrganizerDropStore[key];
+
+  if (!current || current.cycleKey !== cycleKey) {
+    bombOrganizerDropStore[key] = { cycleKey, used: 1 };
+    await saveBombOrganizerDrops();
+    return;
+  }
+
+  current.used += 1;
+  await saveBombOrganizerDrops();
+}
 
 interface BombLimitStore {
   daily: Record<string, number>;
@@ -523,6 +696,10 @@ function hasBombDropPermission(
     };
   },
 ): boolean {
+  if (member.roles.cache.has(BOMB_EVENT_ORGANIZER_ROLE_ID)) {
+    return true;
+  }
+
   return (
     SPECIAL_BOMB_USER_IDS.has(member.id) ||
     BOMB_DROP_AUTHORIZED_ROLES.some((roleId) =>
@@ -1385,6 +1562,76 @@ export async function run(
   if (subcommand !== "drop") {
     await message.reply(
       "❌ Usos disponibles: `-bomb drop <rareza> [#canal]` o `-bomb info <rareza>`.",
+    );
+
+    return;
+  }
+
+  const member =
+    message.member ??
+    (await message.guild.members.fetch(message.author.id).catch(() => null));
+
+  const isEventOrganizer = Boolean(
+    member?.roles.cache.has(BOMB_EVENT_ORGANIZER_ROLE_ID),
+  );
+
+  if (isEventOrganizer) {
+    if (args.slice(1).length > 0) {
+      await message.reply(
+        "❌ Como Organizador de Eventos solo podés usar `-bomb drop` sin especificar canal ni bomba.",
+      );
+      return;
+    }
+
+    const quota = await getBombOrganizerQuota(
+      message.guild.id,
+      message.author.id,
+    );
+
+    if (quota.remaining <= 0) {
+      await message.reply(
+        `⏳ Ya usaste tus **${BOMB_EVENT_ORGANIZER_MAX_DROPS} drops** de bomba disponibles. Podés volver a usarlos <t:${quota.nextNoonUnix}:R> (a las **12:00** hora de Brasil).`,
+      );
+      return;
+    }
+
+    const selectedChannelId =
+      BOMB_EVENT_ORGANIZER_CHANNEL_IDS[
+        Math.floor(Math.random() * BOMB_EVENT_ORGANIZER_CHANNEL_IDS.length)
+      ];
+
+    const fetchedChannel = await message.guild.channels
+      .fetch(selectedChannelId)
+      .catch(() => null);
+
+    if (
+      !fetchedChannel ||
+      !fetchedChannel.isTextBased() ||
+      !("send" in fetchedChannel)
+    ) {
+      await message.reply(
+        "❌ No se pudo obtener un canal de texto válido para el drop de bombas de eventos.",
+      );
+      return;
+    }
+
+    const randomBombType =
+      BOMB_EVENT_ORGANIZER_TYPES[
+        Math.floor(Math.random() * BOMB_EVENT_ORGANIZER_TYPES.length)
+      ];
+
+    await consumeBombOrganizerDrop(message.guild.id, message.author.id);
+
+    await handleBombDrop(
+      async (options) => {
+        return message.reply({
+          content: options.content,
+        });
+      },
+      message.guild,
+      message.author,
+      randomBombType,
+      fetchedChannel,
     );
 
     return;
