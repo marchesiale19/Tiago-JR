@@ -4,6 +4,7 @@ import {
   ButtonStyle,
   ChatInputCommandInteraction,
   ComponentType,
+  EmbedBuilder,
   Message,
   SlashCommandBuilder,
 } from "discord.js";
@@ -22,6 +23,9 @@ const REQUIRED_ROLE_ID = "1461480649012678686";
 const REWARD_ITEM_ID = "1461563297299040148";
 
 const COOLDOWN_MS = 60 * 60 * 1000;
+const COOLDOWN_EXEMPT_USER_IDS = new Set<string>([
+  "1318045186684751922",
+]);
 const SPIN_WAIT_MS = 30_000;
 const REEL_COUNT = 3;
 
@@ -150,6 +154,59 @@ function formatRemainingTime(milliseconds: number): string {
   return `${minutes} min ${seconds} s`;
 }
 
+function formatMachineBoard(reels: readonly string[]): string {
+  return [
+    "╔═══════════════╗",
+    `║  ${reels[0]}  │  ${reels[1]}  │  ${reels[2]}  ║`,
+    "╚═══════════════╝",
+  ].join("\n");
+}
+
+function buildSlotEmbed(params: {
+  title: string;
+  color: number;
+  reels: readonly string[];
+  statusText: string;
+  userId: string;
+  footerText: string;
+  extraField?: { name: string; value: string };
+}): EmbedBuilder {
+  const embed = new EmbedBuilder()
+    .setColor(params.color)
+    .setTitle(params.title)
+    .setDescription(
+      `> Jugador: <@${params.userId}>\n` +
+        "```\n" +
+        `${formatMachineBoard(params.reels)}\n` +
+        "```\n" +
+        `${params.statusText}`,
+    )
+    .addFields(
+      {
+        name: "🎲 Regla del Jackpot",
+        value: "Sacá **3 símbolos iguales** para ganar **1 Mr Lucky Admin**.",
+        inline: false,
+      },
+      {
+        name: "🎰 Símbolos",
+        value: `\`${SYMBOLS.join(" · ")}\``,
+        inline: false,
+      },
+    )
+    .setFooter({ text: params.footerText })
+    .setTimestamp();
+
+  if (params.extraField) {
+    embed.addFields({
+      name: params.extraField.name,
+      value: params.extraField.value,
+      inline: false,
+    });
+  }
+
+  return embed;
+}
+
 function spinReels(): string[] {
   return Array.from(
     { length: REEL_COUNT },
@@ -230,19 +287,37 @@ async function startSlotMachine(
       return;
     }
 
-    const remaining = userData.cooldownUntil - Date.now();
+    const isCooldownExempt = COOLDOWN_EXEMPT_USER_IDS.has(userId);
+  const remaining = userData.cooldownUntil - Date.now();
 
-    if (remaining > 0) {
-      await send(
-        `Todavía no podés jugar. Volvé dentro de **${formatRemainingTime(remaining)}**.`,
-      );
-      return;
-    }
+  if (!isCooldownExempt && remaining > 0) {
+    await send(
+      `Todavía no podés jugar. Volvé dentro de **${formatRemainingTime(remaining)}**.`,
+    );
+    return;
+  }
 
     const gameMessage = await send(
-      "🎰 **JACKPOT** — Tocá **Girar** para probar suerte.\n\n`[ ❓ | ❓ | ❓ ]`",
-      createSpinButton(userId, false),
-    );
+  "🎰 Cargando maquinita...",
+  createSpinButton(userId, false),
+);
+
+await gameMessage.edit({
+  content: "",
+  embeds: [
+    buildSlotEmbed({
+      title: "🎰 CASINO VIP • JACKPOT SLOT",
+      color: 0xd97706,
+      reels: ["❓", "❓", "❓"],
+      statusText: "✨ Apretá **Girar** para activar los rodillos.",
+      userId,
+      footerText: isCooldownExempt
+        ? "Modo sin cooldown activo para este usuario"
+        : "Cooldown: 1 hora al girar • Tenés 30s para tirar",
+    }),
+  ],
+  components: createSpinButton(userId, false),
+});
 
     let spun = false;
 
@@ -268,50 +343,100 @@ async function startSlotMachine(
       spun = true;
       await buttonInteraction.deferUpdate();
 
-      // Activamos el cooldown de 1 hora al girar
       const freshData = await loadDatabase();
-      const freshUserData = getUserData(freshData, guildId, userId);
+    const freshUserData = getUserData(freshData, guildId, userId);
+
+    // Activamos el cooldown de 1 hora al girar (excepto para usuarios exentos)
+    if (!isCooldownExempt) {
       freshUserData.cooldownUntil = Date.now() + COOLDOWN_MS;
       await saveDatabase();
+    }
 
-      // Breve animación de giro para que no sea instantáneo ni memorizable
-      await gameMessage.edit({
-        content: "🎰 **Girando...**\n\n`[ 🎰 | 🎰 | 🎰 ]`",
-        components: [],
-      });
+await gameMessage.edit({
+  content: "",
+  embeds: [
+    buildSlotEmbed({
+      title: "🎰 RODILLOS GIRANDO...",
+      color: 0xf59e0b,
+      reels: ["🎰", "🔥", "💣"],
+      statusText: "⚡ Los rodillos están girando...",
+      userId,
+      footerText: "Calculando resultado...",
+    }),
+  ],
+  components: [],
+});
 
-      await new Promise((resolve) => setTimeout(resolve, 900));
+await new Promise((resolve) => setTimeout(resolve, 650));
 
-      const result = spinReels();
-      const resultText = result.join(" ");
-      const won = result.every((symbol) => symbol === result[0]);
+await gameMessage.edit({
+  content: "",
+  embeds: [
+    buildSlotEmbed({
+      title: "🎰 RODILLOS GIRANDO...",
+      color: 0xf59e0b,
+      reels: ["🎁", "🎰", "☠️"],
+      statusText: "⚡ A punto de detenerse...",
+      userId,
+      footerText: "Definiendo combinación...",
+    }),
+  ],
+  components: [],
+});
 
-      if (!won) {
-        await gameMessage.edit({
-          content: `${resultText}\nPerdiste! Intentalo mas tarde`,
-          components: [],
-        });
-        collector.stop("finished");
-        return;
-      }
+await new Promise((resolve) => setTimeout(resolve, 650));
 
-      const delivered = await deliverReward(
-        guildId,
+const result = spinReels();
+const resultText = result.join(" ");
+const won = result.every((symbol) => symbol === result[0]);
+
+if (!won) {
+  await gameMessage.edit({
+    content: "",
+    embeds: [
+      buildSlotEmbed({
+        title: "💥 SIN SUERTE • SIN JACKPOT",
+        color: 0xdc2626,
+        reels: result,
+        statusText: `**${resultText}**\nPerdiste! Intentalo mas tarde`,
         userId,
-        freshUserData,
-      );
+        footerText: isCooldownExempt
+          ? "Sin cooldown aplicado"
+          : "Volvé a intentar en 1 hora",
+      }),
+    ],
+    components: [],
+  });
+  collector.stop("finished");
+  return;
+}
 
-      if (delivered) {
-        await gameMessage.edit({
-          content: `${resultText}\nFelicidades! Te llevas una lucky admin`,
-          components: [],
-        });
-      } else {
-        await gameMessage.edit({
-          content: `${resultText}\nFelicidades! Ganaste una lucky admin, pero hubo un problema al entregarla. Quedó pendiente para revisión del staff.`,
-          components: [],
-        });
-      }
+const delivered = await deliverReward(
+  guildId,
+  userId,
+  freshUserData,
+);
+
+await gameMessage.edit({
+  content: "",
+  embeds: [
+    buildSlotEmbed({
+      title: "🏆 ¡JACKPOT CONSEGUIDO!",
+      color: 0x10b981,
+      reels: result,
+      statusText: `**${resultText}**\nFelicidades! Te llevas una lucky admin`,
+      userId,
+      footerText: "¡Triple combinación acertada!",
+      extraField: {
+        name: "🎁 Estado de Entrega",
+        value: delivered
+          ? "✅ **1x Mr Lucky Admin** acreditado en tu inventario."
+          : "⚠️ **1x Mr Lucky Admin** marcado como pendiente para revisión del staff.",
+      },
+    }),
+  ],
+  components: [],
+});
 
       collector.stop("finished");
     });
