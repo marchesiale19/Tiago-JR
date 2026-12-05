@@ -550,7 +550,94 @@ const LUCKYBOX_DROP_AUTHORIZED_ROLES: readonly string[] = [
 const LUCKYBOX_BOOSTER_USER_IDS: readonly string[] = [
   "1503876451315880016", // Sowi
   "909216958891823104",  // Santiago
+  "1513030929206087752", // Héctor
 ];
+
+const EVENT_ORGANIZER_ROLE_ID = "1557150990166134836";
+const EVENT_ORGANIZER_MAX_DROPS = 3;
+const EVENT_ORGANIZER_BOXES = [
+  "Mr Lucky Común",
+  "Mr Lucky Raro",
+  "Mr Lucky Épico",
+] as const;
+
+const BRAZIL_TIME_ZONE = "America/Cuiaba";
+
+interface OrganizerDropCycle {
+  cycleKey: string;
+  used: number;
+}
+
+const organizerDropUsageStore: Record<string, OrganizerDropCycle> = {};
+
+function getBrazilNoonCycleInfo(now = new Date()): {
+  cycleKey: string;
+  nextNoonUnix: number;
+} {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: BRAZIL_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(now);
+
+  const map = Object.fromEntries(
+    parts.filter((p) => p.type !== "literal").map((p) => [p.type, p.value]),
+  );
+
+  const hour = Number(map.hour ?? "0");
+  const [year, month, day] = `${map.year}-${map.month}-${map.day}`
+    .split("-")
+    .map(Number);
+
+  const cycleStartUtc = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+  if (hour < 12) {
+    cycleStartUtc.setUTCDate(cycleStartUtc.getUTCDate() - 1);
+  }
+
+  const nextNoonUtc = new Date(cycleStartUtc.getTime());
+  nextNoonUtc.setUTCDate(nextNoonUtc.getUTCDate() + 1);
+
+  return {
+    cycleKey: cycleStartUtc.toISOString().slice(0, 10),
+    nextNoonUnix: Math.floor(nextNoonUtc.getTime() / 1000),
+  };
+}
+
+function getOrganizerRemainingDrops(guildId: string, userId: string): {
+  remaining: number;
+  nextNoonUnix: number;
+} {
+  const key = `${guildId}:${userId}`;
+  const { cycleKey, nextNoonUnix } = getBrazilNoonCycleInfo(new Date());
+  const current = organizerDropUsageStore[key];
+
+  if (!current || current.cycleKey !== cycleKey) {
+    organizerDropUsageStore[key] = { cycleKey, used: 0 };
+    return { remaining: EVENT_ORGANIZER_MAX_DROPS, nextNoonUnix };
+  }
+
+  return {
+    remaining: Math.max(0, EVENT_ORGANIZER_MAX_DROPS - current.used),
+    nextNoonUnix,
+  };
+}
+
+function consumeOrganizerDrop(guildId: string, userId: string): void {
+  const key = `${guildId}:${userId}`;
+  const { cycleKey } = getBrazilNoonCycleInfo(new Date());
+  const current = organizerDropUsageStore[key];
+
+  if (!current || current.cycleKey !== cycleKey) {
+    organizerDropUsageStore[key] = { cycleKey, used: 1 };
+    return;
+  }
+
+  current.used += 1;
+}
 
 /* ========================================================================== */
 /*                     LÍMITES DE LUCKYBOX DROP                              */
@@ -1748,6 +1835,10 @@ function hasLuckyboxDropPermission(
   // Si es uno de los usuarios especiales de boosters, se les otorga permiso automático
   if (LUCKYBOX_BOOSTER_USER_IDS.includes(member.id)) {
     return true; 
+  }
+
+  if (member.roles.cache.has(EVENT_ORGANIZER_ROLE_ID)) {
+    return true;
   }
 
   return LUCKYBOX_DROP_AUTHORIZED_ROLES.some(
@@ -4297,6 +4388,62 @@ if (sub === "robar") {
   
   if (sub === "drop") {
 const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(message.author.id);
+    const member =
+      message.member ??
+      (await message.guild.members.fetch(message.author.id).catch(() => null));
+
+   const isEventOrganizer = Boolean(
+      member?.roles.cache.has(EVENT_ORGANIZER_ROLE_ID),
+    );
+
+    if (isEventOrganizer) {
+      if (args.slice(offset).length > 0) {
+        await message.reply(
+          "❌ Como Organizador de Eventos solo podés usar `-luckybox drop` sin especificar canal ni caja.",
+        );
+        return;
+      }
+
+      const quota = getOrganizerRemainingDrops(
+        message.guild.id,
+        message.author.id,
+      );
+
+      if (quota.remaining <= 0) {
+        await message.reply(
+          `⏳ Ya usaste tus **${EVENT_ORGANIZER_MAX_DROPS} drops** disponibles. Podés volver a usarlos <t:${quota.nextNoonUnix}:R> (a las **12:00** hora de Brasil).`,
+        );
+        return;
+      }
+
+      if (
+        !message.channel ||
+        !message.channel.isTextBased() ||
+        !("send" in message.channel)
+      ) {
+        await message.reply(
+          "❌ No se pudo obtener un canal de texto válido.",
+        );
+        return;
+      }
+
+      const randomCaja =
+        EVENT_ORGANIZER_BOXES[
+          Math.floor(Math.random() * EVENT_ORGANIZER_BOXES.length)
+        ];
+
+      consumeOrganizerDrop(message.guild.id, message.author.id);
+
+      await handleLuckyboxDrop(
+        (options) => message.reply(options),
+        message.guild,
+        message.author,
+        randomCaja,
+        message.channel,
+      );
+
+      return;
+    }
     // Si es Sowi (Booster), mantiene su canal exclusivo
     if (isBoosterUser) {
       const cajaArguments = args.slice(offset).join(" ").trim();
