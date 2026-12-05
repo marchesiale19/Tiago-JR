@@ -1,4 +1,3 @@
-
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -23,9 +22,8 @@ const REQUIRED_ROLE_ID = "1461480649012678686";
 const REWARD_ITEM_ID = "1461563297299040148";
 
 const COOLDOWN_MS = 60 * 60 * 1000;
-const MEMORIZATION_TIME_MS = 4_000;
-const ANSWER_TIME_MS = 30_000;
-const SEQUENCE_LENGTH = 5;
+const SPIN_WAIT_MS = 30_000;
+const REEL_COUNT = 3;
 
 const SYMBOLS = ["💣", "☠️", "🔥", "🎁", "🍎", "🎰"] as const;
 
@@ -125,26 +123,22 @@ function getUserData(
 }
 
 // ============================================
-// COMPONENTES
+// COMPONENTES Y UTILIDADES
 // ============================================
 
-function createSymbolButtons(
+function createSpinButton(
   userId: string,
+  disabled = false,
 ): ActionRowBuilder<ButtonBuilder>[] {
-  const buttons = SYMBOLS.map((symbol, index) =>
-    new ButtonBuilder()
-      .setCustomId(`jackpot:${userId}:${index}`)
-      .setEmoji(symbol)
-      .setStyle(ButtonStyle.Secondary),
-  );
+  const spinButton = new ButtonBuilder()
+    .setCustomId(`jackpot:spin:${userId}`)
+    .setLabel("Girar")
+    .setEmoji("🎰")
+    .setStyle(ButtonStyle.Primary)
+    .setDisabled(disabled);
 
   return [
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      ...buttons.slice(0, 3),
-    ),
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      ...buttons.slice(3, 6),
-    ),
+    new ActionRowBuilder<ButtonBuilder>().addComponents(spinButton),
   ];
 }
 
@@ -156,6 +150,13 @@ function formatRemainingTime(milliseconds: number): string {
   return `${minutes} min ${seconds} s`;
 }
 
+function spinReels(): string[] {
+  return Array.from(
+    { length: REEL_COUNT },
+    () => SYMBOLS[randomInt(SYMBOLS.length)],
+  );
+}
+
 // ============================================
 // ENTREGA DEL PREMIO
 // ============================================
@@ -165,7 +166,6 @@ async function deliverReward(
   userId: string,
   userData: UserGameData,
 ): Promise<boolean> {
-  // Guardamos la recompensa antes de llamar a la API.
   userData.pendingReward = {
     itemId: REWARD_ITEM_ID,
     createdAt: Date.now(),
@@ -181,10 +181,7 @@ async function deliverReward(
       1,
     );
 
-    // Solo marcamos la recompensa como entregada
-    // después de recibir una respuesta satisfactoria.
     delete userData.pendingReward;
-
     await saveDatabase();
 
     return true;
@@ -194,17 +191,15 @@ async function deliverReward(
       "No se pudo confirmar la entrega del premio de Jackpot.",
     );
 
-    // La recompensa pendiente permanece guardada.
-    // No se reintenta automáticamente para evitar duplicados.
     return false;
   }
 }
 
 // ============================================
-// MOTOR DEL MINIJUEGO
+// MOTOR DE LA TRAGAMONEDAS
 // ============================================
 
-async function startMemoryGame(
+async function startSlotMachine(
   guildId: string,
   userId: string,
   hasRequiredRole: boolean,
@@ -218,7 +213,7 @@ async function startMemoryGame(
   }
 
   if (activeGames.has(key)) {
-    await send("Ya tenés una partida en curso.");
+    await send("Ya tenés una tirada en curso.");
     return;
   }
 
@@ -230,7 +225,7 @@ async function startMemoryGame(
 
     if (userData.pendingReward) {
       await send(
-        "Tenés una recompensa pendiente de revisión por el equipo de administración. No se iniciará otra partida para evitar duplicaciones.",
+        "Tenés una recompensa pendiente de revisión por el equipo de administración. No se iniciará otra tirada para evitar duplicaciones.",
       );
       return;
     }
@@ -244,135 +239,95 @@ async function startMemoryGame(
       return;
     }
 
-    // El enfriamiento comienza al iniciar el intento.
-    userData.cooldownUntil = Date.now() + COOLDOWN_MS;
-    await saveDatabase();
-
-    // Secuencia aleatoria que el jugador deberá memorizar.
-    const sequence = Array.from(
-      { length: SEQUENCE_LENGTH },
-      () => randomInt(SYMBOLS.length),
-    );
-
-    const sequenceText = sequence
-      .map((index) => SYMBOLS[index])
-      .join(" ");
-
     const gameMessage = await send(
-      `**MEMORIZÁ LA SECUENCIA**\n\n${sequenceText}\n\nTenés 4 segundos.`,
+      "🎰 **JACKPOT** — Tocá **Girar** para probar suerte.\n\n`[ ❓ | ❓ | ❓ ]`",
+      createSpinButton(userId, false),
     );
 
-    await new Promise((resolve) =>
-      setTimeout(resolve, MEMORIZATION_TIME_MS),
-    );
-
-    await gameMessage.edit({
-      content:
-        "**¡Ahora repetí la secuencia!**\n\nSeleccioná los símbolos en el orden correcto.\n\nProgreso: 0/5",
-      components: createSymbolButtons(userId),
-    });
-
-    const selected: number[] = [];
+    let spun = false;
 
     const collector = gameMessage.createMessageComponentCollector({
       componentType: ComponentType.Button,
-      time: ANSWER_TIME_MS,
+      time: SPIN_WAIT_MS,
     });
 
     collector.on("collect", async (buttonInteraction) => {
       if (buttonInteraction.user.id !== userId) {
         await buttonInteraction.reply({
-          content: "Esta partida no te pertenece.",
+          content: "Esta tirada no te pertenece.",
           ephemeral: true,
         });
         return;
       }
 
-      if (selected.length >= SEQUENCE_LENGTH) return;
-
-      const parts = buttonInteraction.customId.split(":");
-      const symbolIndex = Number(parts[2]);
-
-      if (
-        !Number.isInteger(symbolIndex) ||
-        symbolIndex < 0 ||
-        symbolIndex >= SYMBOLS.length
-      ) {
+      if (buttonInteraction.customId !== `jackpot:spin:${userId}` || spun) {
         await buttonInteraction.deferUpdate();
         return;
       }
 
-      selected.push(symbolIndex);
-
+      spun = true;
       await buttonInteraction.deferUpdate();
 
+      // Activamos el cooldown de 1 hora al girar
+      const freshData = await loadDatabase();
+      const freshUserData = getUserData(freshData, guildId, userId);
+      freshUserData.cooldownUntil = Date.now() + COOLDOWN_MS;
+      await saveDatabase();
+
+      // Breve animación de giro para que no sea instantáneo ni memorizable
       await gameMessage.edit({
-        content:
-          `**Repetí la secuencia**\n\n` +
-          `Progreso: ${selected.length}/${SEQUENCE_LENGTH}`,
-        components: createSymbolButtons(userId),
+        content: "🎰 **Girando...**\n\n`[ 🎰 | 🎰 | 🎰 ]`",
+        components: [],
       });
 
-      if (selected.length === SEQUENCE_LENGTH) {
-        collector.stop("completed");
+      await new Promise((resolve) => setTimeout(resolve, 900));
+
+      const result = spinReels();
+      const resultText = result.join(" ");
+      const won = result.every((symbol) => symbol === result[0]);
+
+      if (!won) {
+        await gameMessage.edit({
+          content: `${resultText}\nPerdiste! Intentalo mas tarde`,
+          components: [],
+        });
+        collector.stop("finished");
+        return;
       }
+
+      const delivered = await deliverReward(
+        guildId,
+        userId,
+        freshUserData,
+      );
+
+      if (delivered) {
+        await gameMessage.edit({
+          content: `${resultText}\nFelicidades! Te llevas una lucky admin`,
+          components: [],
+        });
+      } else {
+        await gameMessage.edit({
+          content: `${resultText}\nFelicidades! Ganaste una lucky admin, pero hubo un problema al entregarla. Quedó pendiente para revisión del staff.`,
+          components: [],
+        });
+      }
+
+      collector.stop("finished");
     });
 
     collector.on("end", async (_collected, reason) => {
       try {
-        await gameMessage.edit({ components: [] });
-
-        if (reason !== "completed") {
+        if (!spun && reason !== "finished") {
           await gameMessage.edit({
-            content: "Se terminó el tiempo. No completaste la secuencia.",
-            components: [],
-          });
-          return;
-        }
-
-        const correct = sequence.every(
-          (symbol, index) => symbol === selected[index],
-        );
-
-        if (!correct) {
-          await gameMessage.edit({
-            content:
-              "La secuencia no era correcta. Podés volver a intentarlo cuando termine el enfriamiento.",
-            components: [],
-          });
-          return;
-        }
-
-        const currentData = await loadDatabase();
-        const currentUserData = getUserData(
-          currentData,
-          guildId,
-          userId,
-        );
-
-        const delivered = await deliverReward(
-          guildId,
-          userId,
-          currentUserData,
-        );
-
-        if (delivered) {
-          await gameMessage.edit({
-            content:
-              "¡Excelente memoria! Completaste la secuencia correctamente y recibiste **1 Mr Lucky Admin**.",
-            components: [],
-          });
-        } else {
-          await gameMessage.edit({
-            content:
-              "¡Completaste la secuencia! Sin embargo, hubo un problema al confirmar la entrega del premio. Tu recompensa quedó registrada como pendiente para revisión administrativa.",
+            content: "Se acabó el tiempo para girar. No se gastó tu cooldown.",
             components: [],
           });
         }
       } catch (error) {
         logger.error(
           { err: error, guildId, userId },
-          "Error al finalizar una partida de Jackpot.",
+          "Error al cerrar el colector de Jackpot.",
         );
       } finally {
         activeGames.delete(key);
@@ -383,7 +338,7 @@ async function startMemoryGame(
 
     logger.error(
       { err: error, guildId, userId },
-      "Error al iniciar una partida de Jackpot.",
+      "Error al iniciar la tragamonedas de Jackpot.",
     );
 
     await send(
@@ -398,7 +353,7 @@ async function startMemoryGame(
 
 export const data = new SlashCommandBuilder()
   .setName("jackpot")
-  .setDescription("Jugá al desafío de memoria y ganá un Mr Lucky Admin.");
+  .setDescription("Probá suerte en la maquinita y ganá 1 Mr Lucky Admin si sacás 3 iguales.");
 
 export async function run(
   message: Message,
@@ -406,7 +361,7 @@ export async function run(
 ): Promise<void> {
   if (!message.guild || !message.guildId || !message.member) return;
 
-  await startMemoryGame(
+  await startSlotMachine(
     message.guildId,
     message.author.id,
     message.member.roles.cache.has(REQUIRED_ROLE_ID),
@@ -425,7 +380,7 @@ export async function execute(
       interaction.user.id,
     );
 
-    await startMemoryGame(
+    await startSlotMachine(
       interaction.guildId,
       interaction.user.id,
       member.roles.cache.has(REQUIRED_ROLE_ID),
