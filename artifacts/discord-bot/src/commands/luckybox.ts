@@ -549,8 +549,8 @@ const LUCKYBOX_DROP_AUTHORIZED_ROLES: readonly string[] = [
 // IDs exclusivos de usuarios con comportamiento de booster y canal restringido
 const LUCKYBOX_BOOSTER_USER_IDS: readonly string[] = [
   "1503876451315880016", // Sowi
-  "909216958891823104",  // Santiago
   "1513030929206087752", // Héctor
+  "1553792130261057565", // Isidora
 ];
 
 const EVENT_ORGANIZER_ROLE_ID = "1557150990166134836";
