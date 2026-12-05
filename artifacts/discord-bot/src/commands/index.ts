@@ -50,6 +50,7 @@ import * as ver from "./ver";
 import * as loteria from "./loteria";
 import * as clear from "./clear";
 import * as presencia from "./presencia";
+import * as topboosters from "./topboosters";
 
 export interface BotCommand {
   data: {
@@ -127,6 +128,7 @@ commands.set(asignarRangoData.name, {
 commands.set(leaderboard.data.name, leaderboard);
 commands.set(racha.data.name, racha);
 commands.set(presencia.data.name, presencia);
+commands.set(topboosters.data.name, topboosters);
 
 /* ============================================================
  * SISTEMA DE MISIONES
