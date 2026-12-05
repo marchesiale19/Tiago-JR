@@ -3156,8 +3156,8 @@ async function handleLuckyboxRepartir(
     if (sinRol.length > 0) {
       await sendReply({
         content:
-          `❌ Los siguientes usuarios no tienen el rol **Casino** (<@&${ROL_CASINO_PARTICIPANTE_ID}>):\n${sinRol.join(", ")}\n\n` +
-          `Para poder reclamarlo y recibir cajas, necesitan reaccionar al último mensaje del canal de roles <#1456429637524783237>.`,
+          `❌ Los siguientes usuarios no tienen el rol **Casino**:\n${sinRol.join(", ")}\n\n` +
+          `Para poder reclamarlo y recibir cajas, necesitan reaccionar al último mensaje del canal de <#1456429637524783237>.`,
         flags: MessageFlags.Ephemeral,
       });
       return;
