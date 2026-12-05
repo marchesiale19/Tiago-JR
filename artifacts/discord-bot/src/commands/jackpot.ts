@@ -23,9 +23,6 @@ const REQUIRED_ROLE_ID = "1461480649012678686";
 const REWARD_ITEM_ID = "1461563297299040148";
 
 const COOLDOWN_MS = 60 * 60 * 1000;
-const COOLDOWN_EXEMPT_USER_IDS = new Set<string>([
-  "1318045186684751922",
-]);
 const SPIN_WAIT_MS = 30_000;
 const REEL_COUNT = 3;
 
@@ -287,10 +284,9 @@ async function startSlotMachine(
       return;
     }
 
-    const isCooldownExempt = COOLDOWN_EXEMPT_USER_IDS.has(userId);
-  const remaining = userData.cooldownUntil - Date.now();
+   const remaining = userData.cooldownUntil - Date.now();
 
-  if (!isCooldownExempt && remaining > 0) {
+  if (remaining > 0) {
     await send(
       `Todavía no podés jugar. Volvé dentro de **${formatRemainingTime(remaining)}**.`,
     );
@@ -311,9 +307,7 @@ await gameMessage.edit({
       reels: ["❓", "❓", "❓"],
       statusText: "✨ Apretá **Girar** para activar los rodillos.",
       userId,
-      footerText: isCooldownExempt
-        ? "Modo sin cooldown activo para este usuario"
-        : "Cooldown: 1 hora al girar • Tenés 30s para tirar",
+      footerText: "Cooldown: 1 hora al girar • Tenés 30s para tirar",
     }),
   ],
   components: createSpinButton(userId, false),
@@ -346,11 +340,9 @@ await gameMessage.edit({
       const freshData = await loadDatabase();
     const freshUserData = getUserData(freshData, guildId, userId);
 
-    // Activamos el cooldown de 1 hora al girar (excepto para usuarios exentos)
-    if (!isCooldownExempt) {
-      freshUserData.cooldownUntil = Date.now() + COOLDOWN_MS;
-      await saveDatabase();
-    }
+    // Activamos el cooldown de 1 hora al girar
+    freshUserData.cooldownUntil = Date.now() + COOLDOWN_MS;
+    await saveDatabase();
 
 await gameMessage.edit({
   content: "",
@@ -400,9 +392,7 @@ if (!won) {
         reels: result,
         statusText: `**${resultText}**\nPerdiste! Intentalo mas tarde`,
         userId,
-        footerText: isCooldownExempt
-          ? "Sin cooldown aplicado"
-          : "Volvé a intentar en 1 hora",
+        footerText: "Volvé a intentar en 1 hora",
       }),
     ],
     components: [],
