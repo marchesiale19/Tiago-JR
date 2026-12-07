@@ -29,6 +29,7 @@ import pkg from "unb-api";
 const { Client: UnbClient } = pkg;
 
 import { logger } from "../lib/logger";
+import { isAdminAbuseActive } from "./adminabuse";
 
 /* ========================================================================== */
 /*                           CONFIGURACIÓN API                                */
@@ -467,6 +468,9 @@ function reserveBombDrop(
 } {
   const { dateKey, weekday } = getBrazilDateInfo();
   const isSpecialUser = SPECIAL_BOMB_USER_IDS.has(userId);
+  if (isAdminAbuseActive(guildId)) {
+    return { allowed: true };
+  }
 
   // Sowi y Santiago tienen comunes, raras y épicas ilimitadas.
   if (isSpecialUser && bombType !== "admin") {
@@ -572,7 +576,7 @@ interface ActiveBombDrop {
   claimedBy?: string;
 }
 
-const activeBombDrops = new Map<string, ActiveBombDrop>();
+export const activeBombDrops = new Map<string, ActiveBombDrop>();
 
 /* ========================================================================== */
 /*                              BURLAS                                        */
@@ -767,7 +771,7 @@ function createBombInfoEmbed(
 /*                         EMBED DROP                                         */
 /* ========================================================================== */
 
-function createBombDropEmbed(
+export function createBombDropEmbed(
   bombType: BombType,
 ): EmbedBuilder {
   const config = BOMB_CONFIG[bombType];
@@ -911,7 +915,7 @@ async function sendBombDropLog(
 /*                       BOTÓN DROP                                           */
 /* ========================================================================== */
 
-function createBombDropButton(
+export function createBombDropButton(
   dropId: string,
   disabled = false,
 ): ActionRowBuilder<ButtonBuilder> {
