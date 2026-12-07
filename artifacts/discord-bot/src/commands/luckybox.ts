@@ -35,6 +35,7 @@ import {
 } from "./bomb";
 
 import path from "node:path";
+import { isAdminAbuseActive } from "./adminabuse";
 
 /* ========================================================================== */
 /*                           CONFIGURACIÓN API                                */
@@ -1011,6 +1012,9 @@ async function checkLuckyboxDropLimit(
 }> {
 const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(userId);
   const usageKey = getDropUsageKey(cajaNombre);
+  if (isAdminAbuseActive(guildId)) {
+  return { allowed: true, remaining: 999, limit: 999 };
+}
 
   if (isBoosterUser && usageKey !== "admin") {
     return {
@@ -1928,7 +1932,7 @@ function hasLuckyboxDropPermission(
   );
 }
 
-function createLuckyboxDropEmbed(
+export function createLuckyboxDropEmbed(
   cajaNombre: string,
 ): EmbedBuilder {
   return new EmbedBuilder()
@@ -1955,7 +1959,7 @@ function createLuckyboxDropEmbed(
     .setTimestamp();
 }
 
-function createLuckyboxDropButton(
+export function createLuckyboxDropButton(
   dropId: string,
   disabled = false,
 ): ActionRowBuilder<ButtonBuilder> {
