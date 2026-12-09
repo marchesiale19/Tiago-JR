@@ -22,7 +22,7 @@ import * as perfil from "./perfil";
 import * as logros from "./logros";
 import * as luckybox from "./luckybox";
 import * as bomb from "./bomb";
-import * as adminAbuse from "./admin-abuse";
+import * as adminAbuse from "./adminabuse";
 import * as ahorcado from "./ahorcado";
 import * as tateti from "./tateti";
 import * as penal from "./penal";
