@@ -238,11 +238,11 @@ async function startAdminAbuse(
     .setFooter({ text: `Iniciado por ${moderator.username}` })
     .setTimestamp();
 
-  await channel.send({
-    content: "@everyone",
-    embeds: [startEmbed],
-    allowedMentions: { parse: ["everyone"] },
-  });
+ await channel.send({
+  content: "<@&1543094224403308639>",
+  embeds: [startEmbed],
+  allowedMentions: { roles: ["1543094224403308639"] },
+});
 
   const session: ActiveAdminAbuseSession = {
     guildId: guild.id,
