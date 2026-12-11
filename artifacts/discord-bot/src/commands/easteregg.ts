@@ -243,10 +243,13 @@ export function setupEasterEggListener(client: Client): void {
         `Easter Egg: "${matchedEgg.originalPhrase}"`,
       );
 
-      if (!matchedEgg.claimedBy.includes(message.author.id)) {
-        matchedEgg.claimedBy.push(message.author.id);
-        await saveEasterEggs();
-      }
+     if (!matchedEgg.claimedBy.includes(message.author.id)) {
+      matchedEgg.claimedBy.push(message.author.id);
+    }
+
+    // Una vez adivinado, se elimina de los activos para liberar la palabra
+    store[message.guild.id] = guildEggs.filter((egg) => egg.id !== matchedEgg.id);
+    await saveEasterEggs();
 
       const embed = new EmbedBuilder()
         .setColor(0x57f287)
