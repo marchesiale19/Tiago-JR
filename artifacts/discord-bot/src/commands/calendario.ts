@@ -28,7 +28,15 @@ const unb = new UnbClient(UNBELIEVABOAT_API_KEY);
 /*                           CONFIGURACIÓN GENERAL                            */
 /* ========================================================================== */
 
-const MONEDA_EMOJI = "<:MonedaServer:1524674026188967956>";
+const MONEDA_EMOJI = "<:Baston:1579990989068837069>";
+const EMOJI_TADA = "<:tada:1580777374880899255>";
+const EMOJI_RICO = "<:rico:1580778404708614264>";
+const EMOJI_TICKET = "<:ticket:1580779285952729098>";
+const EMOJI_WINTER_BOX = "<:WinterBox:1580421172636426262>";
+const EMOJI_PETARDO = "<:Bomba:1580421216680804352>";
+const EMOJI_CARBON = "<:carbon:1580780555367227548>";
+const EMOJI_ETIQUETA = "<:etiqueta:1580787993017458848>";
+
 const TIME_ZONE = "America/Sao_Paulo"; // Ajusta a tu zona horaria si hace falta
 
 const ROLES_RECOMPENSA = {
@@ -39,31 +47,39 @@ const ROLES_RECOMPENSA = {
 
 const ROL_SILENCIADO_ID = "1523409082164314142"; // @Silenciado (carbón)
 const APODO_CARBON = "Recibí carbon";
+const SILENCIADO_DURATION_MS = 30_000; // 30 segundos
+const activeSilenciadoTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
 
-const LUCKYBOX_POOL = [
-  "Mr Lucky Común",
-  "Mr Lucky Raro",
-  "Mr Lucky Épico",
-  "Mr Lucky Admin",
-] as const;
+type WinterBoxName =
+  | "Winter Box Común"
+  | "Winter Box Rara"
+  | "Winter Box Épico"
+  | "Winter Box Escarcha";
 
-const BOMB_POOL: readonly BombType[] = ["comun", "raro", "epico", "admin"];
+const WINTER_BOX_POOL: readonly WinterBoxName[] = [
+  "Winter Box Común",
+  "Winter Box Rara",
+  "Winter Box Épico",
+  "Winter Box Escarcha",
+];
 
-const BOMB_NAMES: Record<BombType, string> = {
-  comun: "Bomba Común",
-  raro: "Bomba Rara",
-  epico: "Bomba Épica",
-  admin: "Bomba Admin",
+// Mapea el nombre mostrado en el embed al nombre de item que usa getLuckyboxItemId
+const WINTER_BOX_TO_LUCKYBOX_LOOKUP: Record<WinterBoxName, string> = {
+  "Winter Box Común": "Mr Lucky Común",
+  "Winter Box Rara": "Mr Lucky Raro",
+  "Winter Box Épico": "Mr Lucky Épico",
+  "Winter Box Escarcha": "Mr Lucky Admin",
 };
 
-const BURLAS_ARGENTINAS: readonly string[] = [
-  "Che <@usuario>, estás en la lista negra del calendario... qué manera de regalarte, papá.",
-  "Na bueno, <@usuario> entró a la lista negra. Andá a llorarle a Papá Noel, campeón.",
-  "<@usuario>, felicidades: quedaste anotado en la lista negra. Hoy no se come.",
-  "Che <@usuario>, te pusieron en la lista negra por bocón. Cero piedad este diciembre.",
-  "<@usuario>, entraste derechito a la lista negra. A comerla doblada, máquina.",
-  "Mirá vos <@usuario>, figura en la lista negra. Ni un pan dulce te va a tocar.",
-];
+type PetardoType = Exclude<BombType, "admin">;
+
+const PETARDO_POOL: readonly PetardoType[] = ["comun", "raro", "epico"];
+
+const PETARDO_NAMES: Record<PetardoType, string> = {
+  comun: "Petardo Común",
+  raro: "Petardo Raro",
+  epico: "Petardo Épico",
+};
 
 /* ========================================================================== */
 /*                        PERSISTENCIA DIARIA (1 POR DÍA)                     */
@@ -189,10 +205,9 @@ type OutcomeId =
   | "role_loteria"
   | "role_ludopata"
   | "role_seguro"
-  | "lucky_random"
-  | "bomb_random"
+  | "winter_box_random"
+  | "petardo_random"
   | "role_silenciado"
-  | "burla_argentina"
   | "nick_carbon";
 
 const OUTCOMES: readonly OutcomeId[] = [
@@ -203,16 +218,15 @@ const OUTCOMES: readonly OutcomeId[] = [
   "role_loteria",
   "role_ludopata",
   "role_seguro",
-  "lucky_random",
-  "bomb_random",
+  "winter_box_random",
+  "petardo_random",
   "role_silenciado",
-  "burla_argentina",
   "nick_carbon",
 ];
 
 function pickRandomOutcome(): OutcomeId {
   const idx = Math.floor(Math.random() * OUTCOMES.length);
-  return OUTCOMES[idx] ?? "burla_argentina";
+  return OUTCOMES[idx] ?? "cash_100k";
 }
 
 function pickRandomElement<T>(arr: readonly T[]): T {
@@ -241,6 +255,55 @@ async function tryAddRole(
   }
 }
 
+async function tryAddTemporarySilenciadoRole(
+  guild: Guild,
+  member: GuildMember | null,
+  durationMs = SILENCIADO_DURATION_MS,
+): Promise<string> {
+  const label = `Carbón (Rol Silenciado por 30s)`;
+
+  if (!member) {
+    return `${label} *(no pude verificar tu miembro en el servidor)*`;
+  }
+
+  const role = await guild.roles.fetch(ROL_SILENCIADO_ID).catch(() => null);
+  if (!role) {
+    return `${label} *(el rol no existe en este servidor)*`;
+  }
+
+  const timerKey = `${guild.id}:${member.id}`;
+  const existingTimer = activeSilenciadoTimeouts.get(timerKey);
+  if (existingTimer) {
+    clearTimeout(existingTimer);
+    activeSilenciadoTimeouts.delete(timerKey);
+  }
+
+  try {
+    await member.roles.add(role, "Castigo temporal (30s) del evento -calendario");
+  } catch (err) {
+    logger.warn({ err, roleId: ROL_SILENCIADO_ID, userId: member.id }, "No se pudo asignar rol temporal en -calendario.");
+    return `${label} *(no pude asignarlo por jerarquía o permisos)*`;
+  }
+
+  const timeout = setTimeout(async () => {
+    activeSilenciadoTimeouts.delete(timerKey);
+    try {
+      const freshGuild = await member.client.guilds.fetch(guild.id).catch(() => guild);
+      const freshMember = await freshGuild.members.fetch(member.id).catch(() => null);
+      if (freshMember && freshMember.roles.cache.has(ROL_SILENCIADO_ID)) {
+        await freshMember.roles.remove(ROL_SILENCIADO_ID, "Fin del castigo temporal de 30s (-calendario)");
+      }
+    } catch (err) {
+      logger.warn({ err, roleId: ROL_SILENCIADO_ID, userId: member.id }, "No se pudo quitar rol temporal tras 30s.");
+    }
+  }, durationMs);
+
+  timeout.unref?.();
+  activeSilenciadoTimeouts.set(timerKey, timeout);
+
+  return `${label} (<@&${ROL_SILENCIADO_ID}>)`;
+}
+
 async function executeOutcome(
   guild: Guild,
   user: User,
@@ -257,7 +320,7 @@ async function executeOutcome(
     case "cash_100k": {
       await unb.editUserBalance(guild.id, user.id, { cash: 100_000 }, "Calendario - 100k");
       return {
-        title: "🎉 ¡Recompensa del Calendario!",
+        title: `${EMOJI_TADA} ¡Recompensa del Calendario!`,
         color: 0x57f287,
         isPunishment: false,
         description: `<@${user.id}> ganó **100,000 ${MONEDA_EMOJI}** en efectivo.`,
@@ -267,7 +330,7 @@ async function executeOutcome(
     case "cash_250k": {
       await unb.editUserBalance(guild.id, user.id, { cash: 250_000 }, "Calendario - 250k");
       return {
-        title: "🎉 ¡Recompensa del Calendario!",
+        title: `${EMOJI_TADA} ¡Recompensa del Calendario!`,
         color: 0x57f287,
         isPunishment: false,
         description: `<@${user.id}> ganó **250,000 ${MONEDA_EMOJI}** en efectivo.`,
@@ -277,7 +340,7 @@ async function executeOutcome(
     case "cash_500k": {
       await unb.editUserBalance(guild.id, user.id, { cash: 500_000 }, "Calendario - 500k");
       return {
-        title: "🎉 ¡Recompensa del Calendario!",
+        title: `${EMOJI_TADA} ¡Recompensa del Calendario!`,
         color: 0x57f287,
         isPunishment: false,
         description: `<@${user.id}> ganó **500,000 ${MONEDA_EMOJI}** en efectivo.`,
@@ -287,7 +350,7 @@ async function executeOutcome(
     case "cash_1m": {
       await unb.editUserBalance(guild.id, user.id, { cash: 1_000_000 }, "Calendario - 1M");
       return {
-        title: "🤑 ¡PREMIAZO DEL CALENDARIO!",
+        title: `${EMOJI_RICO} ¡PREMIAZO DEL CALENDARIO!`,
         color: 0xffd700,
         isPunishment: false,
         description: `<@${user.id}> se llevó **1,000,000 ${MONEDA_EMOJI}** en efectivo.`,
@@ -297,7 +360,7 @@ async function executeOutcome(
     case "role_loteria": {
       const res = await tryAddRole(guild, member, ROLES_RECOMPENSA.LOTERIA, "Rol de Lotería");
       return {
-        title: "🎟️ ¡Rol desbloqueado en el Calendario!",
+        title: `${EMOJI_TICKET} ¡Rol desbloqueado en el Calendario!`,
         color: 0x57f287,
         isPunishment: false,
         description: `<@${user.id}> recibió **${res}**.`,
@@ -307,7 +370,7 @@ async function executeOutcome(
     case "role_ludopata": {
       const res = await tryAddRole(guild, member, ROLES_RECOMPENSA.LUDOPATA, "Rol Ludópata");
       return {
-        title: "🎰 ¡Rol desbloqueado en el Calendario!",
+        title: `${EMOJI_TICKET} ¡Rol desbloqueado en el Calendario!`,
         color: 0x57f287,
         isPunishment: false,
         description: `<@${user.id}> recibió **${res}**.`,
@@ -317,64 +380,55 @@ async function executeOutcome(
     case "role_seguro": {
       const res = await tryAddRole(guild, member, ROLES_RECOMPENSA.SEGURO, "Rol Seguro");
       return {
-        title: "🛡️ ¡Rol desbloqueado en el Calendario!",
+        title: `${EMOJI_TICKET} ¡Rol desbloqueado en el Calendario!`,
         color: 0x57f287,
         isPunishment: false,
         description: `<@${user.id}> recibió **${res}**.`,
       };
     }
 
-    case "lucky_random": {
-      const cajaNombre = pickRandomElement(LUCKYBOX_POOL);
-      const itemId = getLuckyboxItemId(cajaNombre);
+    case "winter_box_random": {
+      const boxNombre = pickRandomElement(WINTER_BOX_POOL);
+      const lookupName = WINTER_BOX_TO_LUCKYBOX_LOOKUP[boxNombre];
+      const itemId = getLuckyboxItemId(lookupName);
       if (!itemId) {
-        throw new Error(`No se encontró ID para la caja "${cajaNombre}".`);
+        throw new Error(`No se encontró ID para la Winter Box "${boxNombre}" (${lookupName}).`);
       }
       await unb.addInventoryItem(guild.id, user.id, itemId, 1);
       return {
-        title: "📦 ¡Luckybox del Calendario!",
+        title: `${EMOJI_WINTER_BOX} ¡Winter Box del Calendario!`,
         color: 0xffa500,
         isPunishment: false,
-        description: `<@${user.id}> obtuvo **1× ${cajaNombre}** directo en su inventario.`,
+        description: `<@${user.id}> obtuvo **1× ${boxNombre}** directo en su inventario.`,
       };
     }
 
-    case "bomb_random": {
-      const bombType = pickRandomElement(BOMB_POOL);
+    case "petardo_random": {
+      const petardoType = pickRandomElement(PETARDO_POOL);
       const pickFn = typeof pickBombReward === "function" ? pickBombReward : pickBombRewardFromBomb;
-      const amount = pickFn(bombType);
+      const amount = pickFn(petardoType);
       await unb.editUserBalance(
         guild.id,
         user.id,
         { cash: amount },
-        `Calendario - ${BOMB_NAMES[bombType]}`,
+        `Calendario - ${PETARDO_NAMES[petardoType]}`,
       );
       return {
-        title: `💣 ¡Te explotó una ${BOMB_NAMES[bombType]}!`,
+        title: `${EMOJI_PETARDO} ¡Te explotó un ${PETARDO_NAMES[petardoType]}!`,
         color: 0xed4245,
         isPunishment: true,
         description:
-          `<@${user.id}> activó una **${BOMB_NAMES[bombType]}** y perdió **${Math.abs(amount).toLocaleString("es-AR")} ${MONEDA_EMOJI}**.`,
+          `<@${user.id}> activó un **${PETARDO_NAMES[petardoType]}** y perdió **${Math.abs(amount).toLocaleString("es-AR")} ${MONEDA_EMOJI}**.`,
       };
     }
 
     case "role_silenciado": {
-      const res = await tryAddRole(guild, member, ROL_SILENCIADO_ID, "Carbón (Rol Silenciado)");
+      const res = await tryAddTemporarySilenciadoRole(guild, member);
       return {
-        title: "🪨 ¡CARBÓN DEL CALENDARIO!",
+        title: `${EMOJI_CARBON} ¡CARBÓN DEL CALENDARIO!`,
         color: 0x2f3136,
         isPunishment: true,
-        description: `<@${user.id}> recibió **${res}**.`,
-      };
-    }
-
-    case "burla_argentina": {
-      const frase = pickRandomElement(BURLAS_ARGENTINAS).replaceAll("@usuario", user.id);
-      return {
-        title: "🖤 Lista Negra del Calendario",
-        color: 0x2b2d31,
-        isPunishment: true,
-        description: frase,
+        description: `<@${user.id}> recibió **${res}** y se le quitará automáticamente en **30 segundos**.`,
       };
     }
 
@@ -391,7 +445,7 @@ async function executeOutcome(
         }
       }
       return {
-        title: "🏷️ ¡Cambio de nombre por carbón!",
+        title: `${EMOJI_ETIQUETA} ¡Cambio de nombre por carbón!`,
         color: 0xed4245,
         isPunishment: true,
         description: `<@${user.id}>: ${nickResult}.`,
