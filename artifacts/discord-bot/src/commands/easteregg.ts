@@ -255,7 +255,7 @@ export function setupEasterEggListener(client: Client): void {
         .setColor(0x57f287)
         .setTitle("🥚 ¡Easter Egg Encontrado!")
         .setDescription(
-          `<@${message.author.id}> dijo la palabra exacta y recibió **${matchedEgg.cashAmount.toLocaleString("es-AR")}** en su balance de UnbelievaBoat.`,
+          `<@${message.author.id}> dijo la palabra exacta y recibió **${matchedEgg.cashAmount.toLocaleString("es-AR")}** en su balance.`,
         )
         .setTimestamp();
 
