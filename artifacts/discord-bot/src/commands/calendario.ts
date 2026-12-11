@@ -12,7 +12,7 @@ import pkg from "unb-api";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { logger } from "../lib/logger";
-import { getLuckyboxItemId, type BombType, pickBombReward } from "./luckybox";
+import { getLuckyboxItemId, type BombType } from "./luckybox";
 import { pickBombReward as pickBombRewardFromBomb } from "./bomb";
 
 const { Client: UnbClient } = pkg;
@@ -405,8 +405,7 @@ async function executeOutcome(
 
     case "petardo_random": {
       const petardoType = pickRandomElement(PETARDO_POOL);
-      const pickFn = typeof pickBombReward === "function" ? pickBombReward : pickBombRewardFromBomb;
-      const amount = pickFn(petardoType);
+      const amount = pickBombRewardFromBomb(petardoType);
       await unb.editUserBalance(
         guild.id,
         user.id,
