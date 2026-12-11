@@ -203,7 +203,7 @@ async function crearEasterEggEnGuild(
     message:
       `✅ Easter Egg creado.\n` +
       `• **Palabra exacta:** \`${newEgg.originalPhrase}\`\n` +
-      `• **Recompensa:** **${cashAmount.toLocaleString("es-AR")}** en efectivo (UnbelievaBoat)`,
+      `• **Recompensa:** **${cashAmount.toLocaleString("es-AR")}** en cash`,
   };
 }
 
