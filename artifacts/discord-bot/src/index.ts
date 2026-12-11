@@ -40,6 +40,7 @@ import {
   ANTI_FARM_BUTTON_PREFIX,
 } from "./services/AntiFarmService";
 import { handleBoosterMemberUpdate } from "./commands/topboosters";
+import { setupEasterEggListener } from "./commands/easteregg";
 
 /* ============================================================
  * RENDER / HTTP HEALTH SERVER
@@ -183,6 +184,15 @@ client.once(Events.ClientReady, (readyClient) => {
     );
   }
 
+  try {
+    setupEasterEggListener(readyClient);
+    console.log("✅ EasterEgg listener inicializado.");
+  } catch (err) {
+    logger.error(
+      { err },
+      "Error inicializando EasterEgg listener",
+    );
+  }
   
   // Inicialización de la base de datos
   import("./database/init")
