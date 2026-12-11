@@ -53,6 +53,7 @@ import * as clear from "./clear";
 import * as presencia from "./presencia";
 import * as jackpot from "./jackpot";
 import * as topboosters from "./topboosters";
+import * as calendario from "./calendario";
 
 export interface BotCommand {
   data: {
@@ -133,6 +134,7 @@ commands.set(racha.data.name, racha);
 commands.set(presencia.data.name, presencia);
 commands.set(jackpot.data.name, jackpot);
 commands.set(topboosters.data.name, topboosters);
+commands.set(calendario.data.name, calendario);
 
 /* ============================================================
  * SISTEMA DE MISIONES
