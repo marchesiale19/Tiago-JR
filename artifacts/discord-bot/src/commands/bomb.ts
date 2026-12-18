@@ -81,6 +81,61 @@ const BOMB_DROP_AUTHORIZED_ROLES: readonly string[] = [
 ];
 
 /* ========================================================================== */
+/*                   CONFIGURACIÓN BOMB REPARTIR (JEFE)                       */
+/* ========================================================================== */
+
+const BOMB_BOSS_ROLE_ID = "1568863822016684074";
+const BOMB_CASINO_ANNOUNCE_CHANNEL_ID = "1543114382689574932";
+const BOMB_CASINO_PARTICIPANT_ROLE_ID = "1543094224403308639";
+const BOMB_CASINO_ROLE_CHANNEL_ID = "1456429637524783237";
+const BOMB_REPARTIR_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const BOMB_REPARTIR_MAX_USOS = 3;
+const BOMB_REPARTIR_STATE_FILE = path.join(
+  process.cwd(),
+  "data",
+  "bomb-repartir-state.json",
+);
+
+interface BombRepartirUserState {
+  timestamps: number[];
+  lastTargets: string[];
+}
+
+type BombRepartirStateStore = Record<string, BombRepartirUserState>;
+let bombRepartirStateStore: BombRepartirStateStore = {};
+let bombRepartirStateLoaded = false;
+
+async function loadBombRepartirState(): Promise<void> {
+  if (bombRepartirStateLoaded) return;
+  try {
+    if (existsSync(BOMB_REPARTIR_STATE_FILE)) {
+      const raw = readFileSync(BOMB_REPARTIR_STATE_FILE, "utf8");
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        bombRepartirStateStore = parsed as BombRepartirStateStore;
+      }
+    }
+  } catch (err) {
+    logger.error({ err }, "No se pudo cargar el estado de bomb repartir.");
+    bombRepartirStateStore = {};
+  } finally {
+    bombRepartirStateLoaded = true;
+  }
+}
+
+async function saveBombRepartirState(): Promise<void> {
+  try {
+    const directory = path.dirname(BOMB_REPARTIR_STATE_FILE);
+    await mkdir(directory, { recursive: true });
+    const tempFile = `${BOMB_REPARTIR_STATE_FILE}.tmp`;
+    await writeFile(tempFile, JSON.stringify(bombRepartirStateStore, null, 2), "utf8");
+    await rename(tempFile, BOMB_REPARTIR_STATE_FILE);
+  } catch (err) {
+    logger.error({ err }, "No se pudo guardar el estado de bomb repartir.");
+  }
+}
+
+/* ========================================================================== */
 /*                              TIPOS                                         */
 /* ========================================================================== */
 
@@ -945,7 +1000,7 @@ export function createBombDropButton(
   const button = new ButtonBuilder()
     .setCustomId(`${BOMB_DROP_BUTTON_PREFIX}:${dropId}`)
     .setLabel("Reclamar")
-    .setEmoji(WINTER_BOX_EMOJI)
+    .setEmoji("1580421172636426262")
     .setStyle(ButtonStyle.Primary)
     .setDisabled(disabled);
 
@@ -996,6 +1051,174 @@ function createBombActivatedEmbed(
       text: "Sistema de Bomba • Drop finalizado",
     })
     .setTimestamp();
+}
+
+/* ========================================================================== */
+/*                        REPARTIR BOMBAS (JEFE)                              */
+/* ========================================================================== */
+
+async function handleBombRepartir(
+  sendReply: (options: any) => Promise<any>,
+  guild: Guild,
+  moderatorUser: User,
+  targetUser1: User,
+  targetUser2: User,
+  targetUser3: User,
+): Promise<void> {
+  try {
+    const member = await guild.members.fetch(moderatorUser.id).catch(() => null);
+    if (!member || !member.roles.cache.has(BOMB_BOSS_ROLE_ID)) {
+      await sendReply({
+        content: "❌ No tenés el rol autorizado para ejecutar este comando.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    const targetUsers = [targetUser1, targetUser2, targetUser3];
+    const uniqueIds = new Set(targetUsers.map((u) => u.id));
+    if (uniqueIds.size !== 3) {
+      await sendReply({
+        content: "❌ Tenés que seleccionar a **3 usuarios distintos** para realizar el bombardeo.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    await loadBombRepartirState();
+    const now = Date.now();
+
+    if (!bombRepartirStateStore[moderatorUser.id]) {
+      bombRepartirStateStore[moderatorUser.id] = { timestamps: [], lastTargets: [] };
+    }
+
+    const userState = bombRepartirStateStore[moderatorUser.id]!;
+    userState.timestamps = userState.timestamps.filter(
+      (t) => now - t < BOMB_REPARTIR_COOLDOWN_MS,
+    );
+
+    if (userState.timestamps.length >= BOMB_REPARTIR_MAX_USOS) {
+      const oldestUse = Math.min(...userState.timestamps);
+      const resetTime = Math.ceil((oldestUse + BOMB_REPARTIR_COOLDOWN_MS) / 1000);
+      await sendReply({
+        content: `⏳ Ya utilizaste este comando las **${BOMB_REPARTIR_MAX_USOS} veces** permitidas en las últimas 24 horas. Podrás volver a usarlo <t:${resetTime}:R>.`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    const sinRol: string[] = [];
+    for (const user of targetUsers) {
+      const m = await guild.members.fetch(user.id).catch(() => null);
+      if (!m || !m.roles.cache.has(BOMB_CASINO_PARTICIPANT_ROLE_ID)) {
+        sinRol.push(`<@${user.id}>`);
+      }
+    }
+
+    if (sinRol.length > 0) {
+      await sendReply({
+        content:
+          `❌ Los siguientes usuarios no tienen el rol **Casino**:\n${sinRol.join(", ")}\n\n` +
+          `Para poder participar, necesitan reaccionar al último mensaje del canal <#${BOMB_CASINO_ROLE_CHANNEL_ID}>.`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    const bombPool: readonly BombType[] = ["comun", "raro", "epico"];
+    let adminAvailable = true;
+    const assignedBombs: BombType[] = [];
+
+    for (let i = 0; i < targetUsers.length; i++) {
+      if (adminAvailable && Math.random() < 0.25) {
+        assignedBombs.push("admin");
+        adminAvailable = false;
+      } else {
+        const randomBomb = bombPool[Math.floor(Math.random() * bombPool.length)]!;
+        assignedBombs.push(randomBomb);
+      }
+    }
+
+    const appliedResults: Array<{
+      user: User;
+      bombType: BombType;
+      penalty: number;
+    }> = [];
+
+    for (let i = 0; i < targetUsers.length; i++) {
+      const victim = targetUsers[i]!;
+      const bombType = assignedBombs[i]!;
+      const penalty = pickBombReward(bombType);
+
+      await unb.editUserBalance(
+        guild.id,
+        victim.id,
+        {
+          cash: penalty,
+        },
+        `Bomb Repartir - ${BOMB_CONFIG[bombType].name}`,
+      );
+
+      appliedResults.push({
+        user: victim,
+        bombType,
+        penalty,
+      });
+    }
+
+    userState.lastTargets = targetUsers.map((u) => u.id);
+    userState.timestamps.push(now);
+    await saveBombRepartirState();
+
+    const anuncioChannel = await guild.client.channels
+      .fetch(BOMB_CASINO_ANNOUNCE_CHANNEL_ID)
+      .catch(() => null);
+
+    if (!anuncioChannel || !anuncioChannel.isTextBased() || !("send" in anuncioChannel)) {
+      await sendReply({
+        content: "❌ Se aplicaron las bombas, pero no se encontró el canal de anuncios configurado.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    const embed = new EmbedBuilder()
+      .setColor(0xff0000)
+      .setTitle(`${BOMB_EMOJI} ¡EL JEFE HA BOMBARDEADO!`)
+      .setDescription(
+        `Una figura de alta jerarquía abrió el arsenal del casino y seleccionó a tres miembros para comerse un bombardeo.\n\n<@&${BOMB_CASINO_PARTICIPANT_ROLE_ID}>`,
+      )
+      .addFields(
+        appliedResults.map((res, idx) => ({
+          name: `${idx === 0 ? "1️⃣" : idx === 1 ? "2️⃣" : "3️⃣"} Objetivo #${idx + 1}`,
+          value:
+            `<@${res.user.id}>\n` +
+            `💣 **Bomba:** \`${BOMB_CONFIG[res.bombType].name}\`\n` +
+            `💸 **Descuento:** **-${formatMoney(Math.abs(res.penalty))} ${BOMB_COIN_EMOJI}**`,
+          inline: false,
+        })),
+      )
+      .setFooter({ text: "Sistema de Bombas • Tiagojr Casino" })
+      .setTimestamp();
+
+    await anuncioChannel.send({
+      content: `<@&${BOMB_CASINO_PARTICIPANT_ROLE_ID}>`,
+      embeds: [embed],
+      allowedMentions: { roles: [BOMB_CASINO_PARTICIPANT_ROLE_ID] },
+    });
+
+    const usosRestantes = BOMB_REPARTIR_MAX_USOS - userState.timestamps.length;
+    await sendReply({
+      content: `✅ ¡Bombardeo completado! Se descontaron los montos y se publicó el anuncio en <#${BOMB_CASINO_ANNOUNCE_CHANNEL_ID}>. Te quedan **${usosRestantes} usos** en las próximas 24 horas.`,
+      flags: MessageFlags.Ephemeral,
+    });
+  } catch (err: any) {
+    logger.error({ err, guildId: guild.id }, "Error al ejecutar bomb repartir.");
+    await sendReply({
+      content: `❌ Ocurrió un error al procesar el bombardeo:\n\`${err?.message ?? "Error desconocido"}\``,
+      flags: MessageFlags.Ephemeral,
+    });
+  }
 }
 
 /* ========================================================================== */
@@ -1469,6 +1692,31 @@ export const data = new SlashCommandBuilder()
   )
   .addSubcommand((subcommand) =>
     subcommand
+      .setName("repartir")
+      .setDescription(
+        "El jefe bombardea a 3 usuarios específicos del casino.",
+      )
+      .addUserOption((option) =>
+        option
+          .setName("usuario1")
+          .setDescription("Primer objetivo.")
+          .setRequired(true),
+      )
+      .addUserOption((option) =>
+        option
+          .setName("usuario2")
+          .setDescription("Segundo objetivo.")
+          .setRequired(true),
+      )
+      .addUserOption((option) =>
+        option
+          .setName("usuario3")
+          .setDescription("Tercer objetivo.")
+          .setRequired(true),
+      ),
+  )
+  .addSubcommand((subcommand) =>
+    subcommand
       .setName("info")
       .setDescription(
         "Consultá los castigos y probabilidades de una bomba.",
@@ -1507,6 +1755,27 @@ export async function execute(
   }
 
   const subcommand = interaction.options.getSubcommand();
+
+  if (subcommand === "repartir") {
+    const targetUser1 = interaction.options.getUser("usuario1", true);
+    const targetUser2 = interaction.options.getUser("usuario2", true);
+    const targetUser3 = interaction.options.getUser("usuario3", true);
+
+    await interaction.deferReply({
+      flags: MessageFlags.Ephemeral,
+    });
+
+    await handleBombRepartir(
+      (options) => interaction.editReply(options),
+      interaction.guild,
+      interaction.user,
+      targetUser1,
+      targetUser2,
+      targetUser3,
+    );
+
+    return;
+  }
 
   if (subcommand === "info") {
     const bombValue = interaction.options.getString(
@@ -1568,7 +1837,7 @@ export async function execute(
     const selectedChannelId =
       BOMB_EVENT_ORGANIZER_CHANNEL_IDS[
         Math.floor(Math.random() * BOMB_EVENT_ORGANIZER_CHANNEL_IDS.length)
-      ];
+      ]!;
 
     const fetchedChannel = await interaction.guild.channels
       .fetch(selectedChannelId)
@@ -1590,7 +1859,7 @@ export async function execute(
     const randomBombType =
       BOMB_EVENT_ORGANIZER_TYPES[
         Math.floor(Math.random() * BOMB_EVENT_ORGANIZER_TYPES.length)
-      ];
+      ]!;
 
     await consumeBombOrganizerDrop(interaction.guild.id, interaction.user.id);
 
@@ -1681,6 +1950,28 @@ export async function run(
 
   const subcommand = (args[0] ?? "").toLowerCase();
 
+  if (subcommand === "repartir") {
+    const mentionedUsers = Array.from(message.mentions.users.values());
+
+    if (mentionedUsers.length !== 3) {
+      await message.reply(
+        "❌ Uso correcto: `-bomb repartir @usuario1 @usuario2 @usuario3` (tenés que mencionar exactamente a **3 usuarios**).",
+      );
+      return;
+    }
+
+    await handleBombRepartir(
+      (options) => message.reply(options),
+      message.guild,
+      message.author,
+      mentionedUsers[0]!,
+      mentionedUsers[1]!,
+      mentionedUsers[2]!,
+    );
+
+    return;
+  }
+
   if (subcommand === "info") {
     const bombValue = args.slice(1).join(" ").trim();
     const bombType = getBombType(bombValue);
@@ -1702,7 +1993,7 @@ export async function run(
 
   if (subcommand !== "drop") {
     await message.reply(
-      "❌ Usos disponibles: `-bomb drop <rareza> [#canal]` o `-bomb info <rareza>`.",
+      "❌ Usos disponibles: `-bomb drop <rareza> [#canal]`, `-bomb repartir @u1 @u2 @u3` o `-bomb info <rareza>`.",
     );
 
     return;
@@ -1745,7 +2036,7 @@ export async function run(
     const selectedChannelId =
       BOMB_EVENT_ORGANIZER_CHANNEL_IDS[
         Math.floor(Math.random() * BOMB_EVENT_ORGANIZER_CHANNEL_IDS.length)
-      ];
+      ]!;
 
     const fetchedChannel = await message.guild.channels
       .fetch(selectedChannelId)
@@ -1765,7 +2056,7 @@ export async function run(
     const randomBombType =
       BOMB_EVENT_ORGANIZER_TYPES[
         Math.floor(Math.random() * BOMB_EVENT_ORGANIZER_TYPES.length)
-      ];
+      ]!;
 
     await consumeBombOrganizerDrop(message.guild.id, message.author.id);
 
