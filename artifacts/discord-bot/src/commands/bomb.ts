@@ -88,6 +88,8 @@ const BOMB_BOSS_ROLE_ID = "1568863822016684074";
 const BOMB_CASINO_ANNOUNCE_CHANNEL_ID = "1543114382689574932";
 const BOMB_CASINO_PARTICIPANT_ROLE_ID = "1543094224403308639";
 const BOMB_CASINO_ROLE_CHANNEL_ID = "1456429637524783237";
+const BOMB_REPARTIR_BANNER_URL =
+  "https://i.postimg.cc/hGSF8rgb/ba8120b2-c190-4be7-8d2b-a9921c33c616.webp";
 const BOMB_REPARTIR_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const BOMB_REPARTIR_MAX_USOS = 3;
 const BOMB_REPARTIR_STATE_FILE = path.join(
@@ -1182,12 +1184,13 @@ async function handleBombRepartir(
       return;
     }
 
-    const embed = new EmbedBuilder()
+   const embed = new EmbedBuilder()
       .setColor(0xff0000)
       .setTitle(`${BOMB_EMOJI} ¡EL JEFE HA BOMBARDEADO!`)
       .setDescription(
         `Una figura de alta jerarquía abrió el arsenal del casino y seleccionó a tres miembros para comerse un bombardeo.\n\n<@&${BOMB_CASINO_PARTICIPANT_ROLE_ID}>`,
       )
+      .setImage(BOMB_REPARTIR_BANNER_URL)
       .addFields(
         appliedResults.map((res, idx) => ({
           name: `${idx === 0 ? "1️⃣" : idx === 1 ? "2️⃣" : "3️⃣"} Objetivo #${idx + 1}`,
