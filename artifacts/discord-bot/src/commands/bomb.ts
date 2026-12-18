@@ -799,7 +799,7 @@ export function createBombDropEmbed(
 
   return new EmbedBuilder()
     .setColor(BOMB_DROP_ORANGE)
-    .setTitle(`🎁 ¡${BOMB_EMOJI} Bomba soltada!`)
+    .setTitle(`🎁 ¡Bomba soltada!`)
     .setDescription(
       `¡Se ha soltado una **${config.name}**!\n\n` +
         `El primero en presionar **Reclamar** activa la bomba.`,
