@@ -49,6 +49,9 @@ const unb = new UnbClient(UNBELIEVABOAT_API_KEY);
 const BOMB_COIN_EMOJI =
   "<:MonedaServer:1524674026188967956>";
 
+const BOMB_EMOJI =
+  "<:Bomba:1580421216680804352>";
+
 const BOMB_DROP_ORANGE = 0xffa500;
 
 /* ========================================================================== */
@@ -93,52 +96,71 @@ interface BombConfig {
   readonly name: string;
   readonly color: number;
   readonly chance: number;
+  readonly minAmount: number;
+  readonly maxAmount: number;
+  readonly step: number;
+  readonly biasExponent: number;
   readonly rewards: readonly BombReward[];
 }
 
 /* ========================================================================== */
-/*                       CONFIGURACIÓN DE BOMBAS                              */
+/*                       CONFIGURACIÓN DE PETARDOS / BOMBAS                   */
 /* ========================================================================== */
 
 const BOMB_CONFIG: Record<BombType, BombConfig> = {
   comun: {
-    name: "Bomba Común",
+    name: "Petardo Común",
     color: 0x808080,
     chance: 65,
+    minAmount: 45_000,
+    maxAmount: 100_000,
+    step: 100,
+    biasExponent: 2.0,
     rewards: [
-      { amount: -20_000, chance: 70 },
-      { amount: -25_000, chance: 30 },
+      { amount: -45_000, chance: 100 },
+      { amount: -100_000, chance: 0 },
     ],
   },
 
   raro: {
-    name: "Bomba Rara",
+    name: "Petardo Raro",
     color: 0x3498db,
     chance: 25,
+    minAmount: 350_000,
+    maxAmount: 550_000,
+    step: 500,
+    biasExponent: 2.1,
     rewards: [
-      { amount: -150_000, chance: 65 },
-      { amount: -250_000, chance: 35 },
+      { amount: -350_000, chance: 92 },
+      { amount: -550_000, chance: 8 },
     ],
   },
 
   epico: {
-    name: "Bomba Épica",
+    name: "Petardo Épico",
     color: 0x9b59b6,
     chance: 9,
+    minAmount: 1_200_000,
+    maxAmount: 2_500_000,
+    step: 1_000,
+    biasExponent: 2.3,
     rewards: [
-      { amount: -600_000, chance: 70 },
-      { amount: -1_000_000, chance: 30 },
+      { amount: -1_200_000, chance: 99 },
+      { amount: -2_500_000, chance: 1 },
     ],
   },
 
   admin: {
-    name: "Bomba Admin",
+    name: "Explosión Legendaria",
     color: 0xff0000,
     chance: 1,
+    minAmount: 1_200_000,
+    maxAmount: 3_000_000,
+    step: 1_000,
+    biasExponent: 2.4,
     rewards: [
-      { amount: -1_000_000, chance: 70 },
-      { amount: -5_000_000, chance: 25 },
-      { amount: -10_000_000, chance: 5 },
+      { amount: -1_200_000, chance: 90 },
+      { amount: -3_000_000, chance: 10 },
     ],
   },
 };
@@ -156,17 +178,17 @@ const BOMB_LIMITS: Record<BombType, number> = {
 
 const BOMB_TIME_ZONE = "America/Sao_Paulo";
 
-// Excepciones personales del sistema de Bomb Drops.
+// Boosters especiales del sistema de Bomb Drops (sin Santiago; con Leva igual que luckybox.ts).
 const SPECIAL_BOMB_USER_IDS = new Set([
   "1503876451315880016", // Sowi
-  "909216958891823104",  // Santiago
+  "1503447443700977756", // Leva
 ]);
 const BOMB_BOOSTER_CHANNEL_ID = "1453079776951537835";
 const BOMB_BOOSTER_ROLE_ID = "1453071091340808466";
 const BOMB_EVENT_ORGANIZER_ROLE_ID = "1557150990166134836";
 const BOMB_EVENT_ORGANIZER_MAX_DROPS = 3;
 const BOMB_EVENT_ORGANIZER_CHANNEL_IDS = [
-  "1572011359170863306",
+  "1579354748920930414",
   "1483361912904224799",
 ] as const;
 const BOMB_EVENT_ORGANIZER_TYPES = [
@@ -433,7 +455,7 @@ function getBrazilDateInfo(): {
 
 /**
  * Devuelve la fecha del sábado correspondiente al fin de semana.
- * Sábado y domingo comparten el mismo cupo de Bombas Admin.
+ * Sábado y domingo comparten el mismo cupo de Explosiones Legendarias.
  */
 function getWeekendKey(dateKey: string): string {
   const [year, month, day] = dateKey.split("-").map(Number);
@@ -472,7 +494,7 @@ function reserveBombDrop(
     return { allowed: true };
   }
 
-  // Sowi y Santiago tienen comunes, raras y épicas ilimitadas.
+  // Sowi y Leva tienen comunes, raros y épicos ilimitados.
   if (isSpecialUser && bombType !== "admin") {
     return { allowed: true };
   }
@@ -485,7 +507,7 @@ function reserveBombDrop(
     return {
       allowed: false,
       reason:
-        "🔒 Las **Bombas Admin** solamente se pueden lanzar los sábados y domingos.",
+        "🔒 Las **Explosiones Legendarias** solamente se pueden lanzar los sábados y domingos.",
     };
   }
 
@@ -519,9 +541,9 @@ function reserveBombDrop(
       allowed: false,
       reason:
         period === "weekly"
-          ? "⛔ Ya utilizaste tu única **Bomba Admin de esta semana**. El cupo se renueva el lunes."
+          ? "⛔ Ya utilizaste tu única **Explosión Legendaria de esta semana**. El cupo se renueva el lunes."
           : period === "weekends"
-            ? `⛔ Ya se alcanzó el límite de **${limit} Bombas Admin por fin de semana**. El cupo se renueva el próximo sábado.`
+            ? `⛔ Ya se alcanzó el límite de **${limit} Explosiones Legendarias por fin de semana**. El cupo se renueva el próximo sábado.`
             : `⛔ Se agotó el cupo de **${limit} ${BOMB_CONFIG[bombType].name} por día**. Probá nuevamente mañana.`,
     };
   }
@@ -570,6 +592,7 @@ interface ActiveBombDrop {
   readonly guildId: string;
   readonly channelId: string;
   readonly messageId: string;
+  readonly droppedBy: string;
   readonly bombType: BombType;
 
   claimed: boolean;
@@ -666,24 +689,33 @@ function getRandomTaunt(user: User): string {
 }
 
 /* ========================================================================== */
-/*                         SORTEAR CASTIGO                                    */
+/*                         SORTEAR CASTIGO (BUFF LUCKYBOX)                    */
 /* ========================================================================== */
 
+function pickWeightedPenalty(
+  min: number,
+  max: number,
+  step: number,
+  biasExponent: number,
+): number {
+  const safeMin = Math.min(min, max);
+  const safeMax = Math.max(min, max);
+  const u = Math.random();
+  const skewed = Math.pow(u, biasExponent);
+  const raw = safeMin + skewed * (safeMax - safeMin);
+  const stepped = Math.round(raw / step) * step;
+  return Math.max(safeMin, Math.min(safeMax, stepped));
+}
+
 export function pickBombReward(bombType: BombType): number {
-  const rewards = BOMB_CONFIG[bombType].rewards;
-  const random = Math.random() * 100;
-
-  let accumulated = 0;
-
-  for (const reward of rewards) {
-    accumulated += reward.chance;
-
-    if (random < accumulated) {
-      return reward.amount;
-    }
-  }
-
-  return rewards[rewards.length - 1]?.amount ?? -20_000;
+  const config = BOMB_CONFIG[bombType];
+  const penalty = pickWeightedPenalty(
+    config.minAmount,
+    config.maxAmount,
+    config.step,
+    config.biasExponent,
+  );
+  return -penalty;
 }
 
 /* ========================================================================== */
@@ -700,15 +732,16 @@ function hasBombDropPermission(
     };
   },
 ): boolean {
+  if (SPECIAL_BOMB_USER_IDS.has(member.id)) {
+    return true;
+  }
+
   if (member.roles.cache.has(BOMB_EVENT_ORGANIZER_ROLE_ID)) {
     return true;
   }
 
-  return (
-    SPECIAL_BOMB_USER_IDS.has(member.id) ||
-    BOMB_DROP_AUTHORIZED_ROLES.some((roleId) =>
-      member.roles.cache.has(roleId),
-    )
+  return BOMB_DROP_AUTHORIZED_ROLES.some((roleId) =>
+    member.roles.cache.has(roleId),
   );
 }
 
@@ -720,7 +753,6 @@ function formatMoney(amount: number): string {
   return amount.toLocaleString("es-AR");
 }
 
-
 /* ========================================================================== */
 /*                         EMBED INFO DE BOMBA                                */
 /* ========================================================================== */
@@ -729,17 +761,6 @@ function createBombInfoEmbed(
   bombType: BombType,
 ): EmbedBuilder {
   const config = BOMB_CONFIG[bombType];
-
-  const punishmentList = config.rewards
-    .map((reward) => {
-      const amount = formatMoney(Math.abs(reward.amount));
-
-      return [
-        `💸 **-${amount} ${BOMB_COIN_EMOJI}**`,
-        `└ Probabilidad: **${reward.chance}%**`,
-      ].join("\n");
-    })
-    .join("\n\n");
 
   const limitDescription =
     bombType === "admin"
@@ -751,15 +772,15 @@ function createBombInfoEmbed(
     .setTitle(`📊 Información de Recompensas: ${config.name}`)
     .setDescription(
       [
-        `Información sobre los castigos de la **${config.name}**.`,
+        `Información sobre los castigos de la **${config.name}** (mismo rango que su Luckybox equivalente; a mayor monto, menor probabilidad).`,
         "",
         `🎲 **Probabilidad de aparición:** ${config.chance}%`,
         limitDescription,
       ].join("\n"),
     )
     .addFields({
-      name: "⚠️ Castigos",
-      value: punishmentList,
+      name: "⚠️ Rango de castigo",
+      value: `💸 **-${formatMoney(config.minAmount)} – -${formatMoney(config.maxAmount)} ${BOMB_COIN_EMOJI}** (ponderada)`,
     })
     .setFooter({
       text: "Sistema de Bombas • Informaciones Oficiales",
@@ -778,10 +799,10 @@ export function createBombDropEmbed(
 
   return new EmbedBuilder()
     .setColor(BOMB_DROP_ORANGE)
-    .setTitle("🎁 ¡Bomba soltada!")
+    .setTitle(`🎁 ¡${BOMB_EMOJI} Bomba soltada!`)
     .setDescription(
       `¡Se ha soltado una **${config.name}**!\n\n` +
-      `El primero en presionar **Reclamar** activa la bomba.`,
+        `El primero en presionar **Reclamar** activa la bomba.`,
     )
     .addFields({
       name: "📦 Bomba",
@@ -793,7 +814,6 @@ export function createBombDropEmbed(
     })
     .setTimestamp();
 }
-
 
 /* ========================================================================== */
 /*                         LOGS DE BOMB DROPS                                 */
@@ -837,7 +857,7 @@ async function sendBombDropLog(
 
     const embed = new EmbedBuilder()
       .setColor(config.color)
-      .setTitle("💣 Registro de Bomb Drop")
+      .setTitle(`${BOMB_EMOJI} Registro de Bomb Drop`)
       .setDescription(
         "Se ha creado un nuevo Bomb Drop en el servidor de origen.",
       )
@@ -943,7 +963,7 @@ function createBombActivatedEmbed(
 
   return new EmbedBuilder()
     .setColor(0xff0000)
-    .setTitle("💥 ¡Bomba activada!")
+    .setTitle(`💥 ${BOMB_EMOJI} ¡Bomba activada!`)
     .setDescription(
       `La **${config.name}** fue activada correctamente.`,
     )
@@ -987,6 +1007,10 @@ async function handleBombDrop(
   targetChannel: {
     send: (options: any) => Promise<any>;
   },
+  options?: {
+    skipQuotaReservation?: boolean;
+    notifyBoosters?: boolean;
+  },
 ): Promise<void> {
   let reservation: BombLimitReservation | undefined;
   let dropCreated = false;
@@ -1016,31 +1040,34 @@ async function handleBombDrop(
       return;
     }
 
-    const limitResult = reserveBombDrop(
-      guild.id,
-      bombType,
-      moderatorUser.id,
-    );
+    if (!options?.skipQuotaReservation) {
+      const limitResult = reserveBombDrop(
+        guild.id,
+        bombType,
+        moderatorUser.id,
+      );
 
-    if (!limitResult.allowed) {
-      await sendReply({
-        content: limitResult.reason,
-        flags: MessageFlags.Ephemeral,
-      });
+      if (!limitResult.allowed) {
+        await sendReply({
+          content: limitResult.reason,
+          flags: MessageFlags.Ephemeral,
+        });
 
-      return;
+        return;
+      }
+
+      reservation = limitResult.reservation;
     }
-
-    reservation = limitResult.reservation;
 
     const dropId =
       `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
     const embed = createBombDropEmbed(bombType);
     const row = createBombDropButton(dropId);
-    const isSpecialUser = SPECIAL_BOMB_USER_IDS.has(moderatorUser.id);
+    const shouldNotifyBoosters =
+      options?.notifyBoosters ?? SPECIAL_BOMB_USER_IDS.has(moderatorUser.id);
 
-    if (isSpecialUser) {
+    if (shouldNotifyBoosters) {
       embed.addFields({
         name: "🔔 Aviso para boosters",
         value: `<@&${BOMB_BOOSTER_ROLE_ID}>`,
@@ -1050,10 +1077,12 @@ async function handleBombDrop(
     // Las menciones dentro de embeds no generan notificaciones por sí solas.
     // Por eso también se envía el rol en el contenido del mensaje.
     const dropMessage = await targetChannel.send({
-      content: isSpecialUser ? `<@&${BOMB_BOOSTER_ROLE_ID}>` : undefined,
+      content: shouldNotifyBoosters
+        ? `<@&${BOMB_BOOSTER_ROLE_ID}>`
+        : undefined,
       embeds: [embed],
       components: [row],
-      allowedMentions: isSpecialUser
+      allowedMentions: shouldNotifyBoosters
         ? { roles: [BOMB_BOOSTER_ROLE_ID] }
         : { parse: [] },
     });
@@ -1065,19 +1094,20 @@ async function handleBombDrop(
       guildId: guild.id,
       channelId: dropMessage.channelId,
       messageId: dropMessage.id,
+      droppedBy: moderatorUser.id,
       bombType,
       claimed: false,
     });
     await sendBombDropLog(
-  guild,
-  moderatorUser,
-  bombType,
-  dropMessage,
-);
+      guild,
+      moderatorUser,
+      bombType,
+      dropMessage,
+    );
 
     await sendReply({
       content:
-        `💣 La **${BOMB_CONFIG[bombType].name}** fue soltada correctamente en <#${dropMessage.channelId}>.`,
+        `${BOMB_EMOJI} La **${BOMB_CONFIG[bombType].name}** fue soltada correctamente en <#${dropMessage.channelId}>.`,
       flags: MessageFlags.Ephemeral,
     });
 
@@ -1302,6 +1332,23 @@ export async function handleBombDropButton(
     return;
   }
 
+  if (drop.droppedBy === interaction.user.id) {
+    try {
+      await interaction.followUp({
+        content:
+          "❌ No podés reclamar una bomba que vos mismo soltaste.",
+        flags: MessageFlags.Ephemeral,
+      });
+    } catch (err) {
+      logger.error(
+        { err, dropId },
+        "No se pudo informar que el dropper intentó reclamar su propia bomba.",
+      );
+    }
+
+    return;
+  }
+
   if (drop.guildId !== interaction.guildId) {
     try {
       await interaction.followUp({
@@ -1356,15 +1403,25 @@ function normalizeBombName(value: string): string {
 function getBombType(value: string): BombType | null {
   switch (normalizeBombName(value)) {
     case "comun":
+    case "petardo comun":
+    case "bomba comun":
       return "comun";
 
     case "raro":
+    case "rara":
+    case "petardo raro":
+    case "bomba rara":
       return "raro";
 
     case "epico":
+    case "petardo epico":
+    case "bomba epica":
       return "epico";
 
     case "admin":
+    case "legendaria":
+    case "explosion legendaria":
+    case "bomba admin":
       return "admin";
 
     default:
@@ -1388,13 +1445,15 @@ export const data = new SlashCommandBuilder()
       .addStringOption((option) =>
         option
           .setName("bomba")
-          .setDescription("Elegí el tipo de bomba. Si sos Sowi o Santiago y la omitís, se lanzará una común.")
+          .setDescription(
+            "Elegí el tipo de bomba. Si sos Sowi o Leva y la omitís, se lanzará un Petardo Común.",
+          )
           .setRequired(false)
           .addChoices(
-            { name: "💣 Bomba Común", value: "comun" },
-            { name: "💣 Bomba Rara", value: "raro" },
-            { name: "💣 Bomba Épica", value: "epico" },
-            { name: "💣 Bomba Admin", value: "admin" },
+            { name: `${BOMB_EMOJI} Petardo Común`, value: "comun" },
+            { name: `${BOMB_EMOJI} Petardo Raro`, value: "raro" },
+            { name: `${BOMB_EMOJI} Petardo Épico`, value: "epico" },
+            { name: `${BOMB_EMOJI} Explosión Legendaria`, value: "admin" },
           ),
       )
       .addChannelOption((option) =>
@@ -1419,10 +1478,10 @@ export const data = new SlashCommandBuilder()
           )
           .setRequired(true)
           .addChoices(
-            { name: "💣 Común", value: "comun" },
-            { name: "💣 Rara", value: "raro" },
-            { name: "💣 Épica", value: "epico" },
-            { name: "💣 Admin", value: "admin" },
+            { name: `${BOMB_EMOJI} Petardo Común`, value: "comun" },
+            { name: `${BOMB_EMOJI} Petardo Raro`, value: "raro" },
+            { name: `${BOMB_EMOJI} Petardo Épico`, value: "epico" },
+            { name: `${BOMB_EMOJI} Explosión Legendaria`, value: "admin" },
           ),
       ),
   );
@@ -1475,13 +1534,84 @@ export async function execute(
     return;
   }
 
+  const member = await interaction.guild.members
+    .fetch(interaction.user.id)
+    .catch(() => null);
+
+  const isBoosterUser = SPECIAL_BOMB_USER_IDS.has(interaction.user.id);
+  const isEventOrganizer = Boolean(
+    member?.roles.cache.has(BOMB_EVENT_ORGANIZER_ROLE_ID),
+  );
+  const isAuthorizedStaff = Boolean(
+    member &&
+      BOMB_DROP_AUTHORIZED_ROLES.some((roleId) => member.roles.cache.has(roleId)),
+  );
+
+  // Prioridad igual que en luckybox.ts: boosters especiales y organizadores de eventos
+  if (!isAuthorizedStaff && isEventOrganizer) {
+    const quota = await getBombOrganizerQuota(
+      interaction.guild.id,
+      interaction.user.id,
+    );
+
+    if (quota.remaining <= 0) {
+      await interaction.reply({
+        content: `⏳ Ya usaste tus **${BOMB_EVENT_ORGANIZER_MAX_DROPS} drops** de bomba disponibles. Podés volver a usarlos <t:${quota.nextNoonUnix}:R> (a las **12:00** hora de Brasil).`,
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    const selectedChannelId =
+      BOMB_EVENT_ORGANIZER_CHANNEL_IDS[
+        Math.floor(Math.random() * BOMB_EVENT_ORGANIZER_CHANNEL_IDS.length)
+      ];
+
+    const fetchedChannel = await interaction.guild.channels
+      .fetch(selectedChannelId)
+      .catch(() => null);
+
+    if (
+      !fetchedChannel ||
+      !fetchedChannel.isTextBased() ||
+      !("send" in fetchedChannel)
+    ) {
+      await interaction.reply({
+        content:
+          "❌ No se pudo obtener un canal de texto válido para el drop de bombas de eventos.",
+        flags: MessageFlags.Ephemeral,
+      });
+      return;
+    }
+
+    const randomBombType =
+      BOMB_EVENT_ORGANIZER_TYPES[
+        Math.floor(Math.random() * BOMB_EVENT_ORGANIZER_TYPES.length)
+      ];
+
+    await consumeBombOrganizerDrop(interaction.guild.id, interaction.user.id);
+
+    await interaction.deferReply({
+      flags: MessageFlags.Ephemeral,
+    });
+
+    await handleBombDrop(
+      (options) => interaction.editReply(options),
+      interaction.guild,
+      interaction.user,
+      randomBombType,
+      fetchedChannel,
+      {
+        skipQuotaReservation: true,
+        notifyBoosters: false,
+      },
+    );
+    return;
+  }
+
   const bombValue = interaction.options.getString("bomba");
   const effectiveBombValue =
-    bombValue ?? (
-      SPECIAL_BOMB_USER_IDS.has(interaction.user.id)
-        ? "comun"
-        : ""
-    );
+    bombValue ?? (isBoosterUser ? "comun" : "");
 
   const bombType = getBombType(effectiveBombValue);
 
@@ -1495,9 +1625,10 @@ export async function execute(
   }
 
   const selectedChannel = interaction.options.getChannel("canal");
-  const targetChannel = SPECIAL_BOMB_USER_IDS.has(interaction.user.id)
-    ? await interaction.guild.channels.fetch(BOMB_BOOSTER_CHANNEL_ID)
-    : selectedChannel ?? interaction.channel;
+  const targetChannel =
+    !isAuthorizedStaff && isBoosterUser
+      ? await interaction.guild.channels.fetch(BOMB_BOOSTER_CHANNEL_ID)
+      : selectedChannel ?? interaction.channel;
 
   if (
     !targetChannel ||
@@ -1523,6 +1654,9 @@ export async function execute(
     interaction.user,
     bombType,
     targetChannel,
+    {
+      notifyBoosters: isBoosterUser,
+    },
   );
 }
 
@@ -1550,7 +1684,7 @@ export async function run(
 
     if (!bombType) {
       await message.reply(
-        "❌ Uso correcto: `-bomb info <común|raro|épico|admin>`.",
+        "❌ Uso correcto: `-bomb info <común|raro|épico|legendaria>`.",
       );
 
       return;
@@ -1575,11 +1709,17 @@ export async function run(
     message.member ??
     (await message.guild.members.fetch(message.author.id).catch(() => null));
 
+  const isBoosterUser = SPECIAL_BOMB_USER_IDS.has(message.author.id);
   const isEventOrganizer = Boolean(
     member?.roles.cache.has(BOMB_EVENT_ORGANIZER_ROLE_ID),
   );
+  const isAuthorizedStaff = Boolean(
+    member &&
+      BOMB_DROP_AUTHORIZED_ROLES.some((roleId) => member.roles.cache.has(roleId)),
+  );
 
-  if (isEventOrganizer) {
+  // Prioridad igual que en luckybox.ts: boosters especiales y organizadores de eventos
+  if (!isAuthorizedStaff && isEventOrganizer) {
     if (args.slice(1).length > 0) {
       await message.reply(
         "❌ Como Organizador de Eventos solo podés usar `-bomb drop` sin especificar canal ni bomba.",
@@ -1636,6 +1776,10 @@ export async function run(
       message.author,
       randomBombType,
       fetchedChannel,
+      {
+        skipQuotaReservation: true,
+        notifyBoosters: false,
+      },
     );
 
     return;
@@ -1650,15 +1794,11 @@ export async function run(
     .trim();
 
   const effectiveBombArguments =
-    bombArguments || (
-      SPECIAL_BOMB_USER_IDS.has(message.author.id)
-        ? "comun"
-        : ""
-    );
+    bombArguments || (isBoosterUser ? "comun" : "");
 
   if (!effectiveBombArguments) {
     await message.reply(
-      "❌ Uso correcto: `-bomb drop [común|raro|épico|admin] [#canal opcional]`.",
+      "❌ Uso correcto: `-bomb drop [común|raro|épico|legendaria] [#canal opcional]`.",
     );
 
     return;
@@ -1668,16 +1808,16 @@ export async function run(
 
   if (!bombType) {
     await message.reply(
-      "❌ Esa bomba no existe. Las opciones son: `común`, `raro`, `épico` y `admin`.",
+      "❌ Esa bomba no existe. Las opciones son: `común`, `raro`, `épico` y `legendaria`.",
     );
 
     return;
   }
 
-  const isSpecialUser = SPECIAL_BOMB_USER_IDS.has(message.author.id);
-  const targetChannel = isSpecialUser
-    ? await message.guild.channels.fetch(BOMB_BOOSTER_CHANNEL_ID)
-    : mentionedChannel ?? message.channel;
+  const targetChannel =
+    !isAuthorizedStaff && isBoosterUser
+      ? await message.guild.channels.fetch(BOMB_BOOSTER_CHANNEL_ID)
+      : mentionedChannel ?? message.channel;
 
   if (
     !targetChannel ||
@@ -1691,7 +1831,6 @@ export async function run(
     return;
   }
 
- 
   await handleBombDrop(
     async (options) => {
       return message.reply({
@@ -1702,5 +1841,8 @@ export async function run(
     message.author,
     bombType,
     targetChannel,
-  );  
+    {
+      notifyBoosters: isBoosterUser,
+    },
+  );
 }
