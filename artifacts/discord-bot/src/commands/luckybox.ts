@@ -3091,78 +3091,56 @@ async function handleInfo(
   sendReply: ReplyFunction,
   cajaNombre: string,
 ): Promise<void> {
-  const rewards =
-    getRewardsArray(cajaNombre);
 
-  const MONEDA_EMOJI =
-    "<:MonedaServer:1524674026188967956>";
+  const MONEDA_EMOJI = "<:Baston:1579990989068837069>";
+  const lower = normalizeName(cajaNombre);
 
-  const formatRewardText =
-    (texto: string): string =>
-      texto.replace(
-        /Frijoles/gi,
-        MONEDA_EMOJI,
-      );
+  let rangoTexto = "";
+  let rolesTexto = "Ninguno";
 
-  const positivos =
-    rewards
-      .filter(
-        (reward) =>
-          reward.tipo === "positivo" ||
-          reward.tipo.startsWith("rol"),
-      )
-      .map(
-        (reward) =>
-          `• **${formatRewardText(
-            reward.texto,
-          )}** — \`${reward.probabilidad}\``,
-      )
-      .join("\n");
+  if (lower.includes("admin")) {
+    rangoTexto = `• **1,200,000 – 3,000,000 ${MONEDA_EMOJI}** — \`90.0% (ponderada)\``;
+    rolesTexto = [
+      `• Rol <@&${ROL_ESCLAVO_SADY_ID}> — \`4.0%\``,
+      `• Rol <@&${ROL_ESCLAVO_RAYI_ID}> — \`3.0%\``,
+      `• Rol <@&${ROL_ESCLAVO_SANTIAGO_ID}> — \`2.0%\``,
+      `• Rol <@&${ROL_ESCLAVO_BAX_ID}> — \`1.0%\``,
+    ].join("\n");
+  } else if (lower.includes("epico")) {
+    rangoTexto = `• **1,200,000 – 2,500,000 ${MONEDA_EMOJI}** — \`99.0% (ponderada)\``;
+    rolesTexto = [
+      `• Rol <@&${ROL_ESCLAVO_SADY_ID}> — \`0.8%\``,
+      `• Rol <@&${ROL_ESCLAVO_RAYII_ID}> — \`0.2%\``,
+    ].join("\n");
+  } else if (lower.includes("raro")) {
+    rangoTexto = `• **350,000 – 550,000 ${MONEDA_EMOJI}** — \`92.0% (ponderada)\``;
+    rolesTexto = `• Rol <@&${ROL_SEGURO_ID}> — \`8.0%\``;
+  } else {
+    rangoTexto = `• **45,000 – 100,000 ${MONEDA_EMOJI}** — \`100.0% (ponderada)\``;
+  }
 
-  const negativos =
-    rewards
-      .filter(
-        (reward) =>
-          reward.tipo === "negativo",
-      )
-      .map(
-        (reward) =>
-          `• **${formatRewardText(
-            reward.texto,
-          )}** — \`${reward.probabilidad}\``,
-      )
-      .join("\n");
-
-  const infoEmbed =
-    new EmbedBuilder()
-      .setColor("Orange")
-      .setTitle(
-        `📊 Información de recompensas: ${cajaNombre}`,
-      )
-      .setDescription(
-        `Acá tenés los premios y castigos que te pueden tocar al abrir un **${cajaNombre}**, junto con sus respectivas probabilidades.`,
-      )
-      .addFields(
-        {
-          name: "✨ Recompensas",
-          value:
-            positivos ||
-            "No hay recompensas disponibles.",
-          inline: false,
-        },
-        {
-          name: "⚠️ Castigos",
-          value:
-            negativos ||
-            "No hay castigos disponibles.",
-          inline: false,
-        },
-      )
-      .setFooter({
-        text:
-          "Sistema de Luckybox • Información oficial",
-      })
-      .setTimestamp();
+  const infoEmbed = new EmbedBuilder()
+    .setColor("Orange")
+    .setTitle(`📊 Información de recompensas: ${cajaNombre}`)
+    .setDescription(
+      `Premios actuales de **${cajaNombre}** (sin castigos; a mayor monto, menor probabilidad).`,
+    )
+    .addFields(
+      {
+        name: "💰 Rango de moneda",
+        value: rangoTexto,
+        inline: false,
+      },
+      {
+        name: "🎭 Roles posibles",
+        value: rolesTexto,
+        inline: false,
+      },
+    )
+    .setFooter({
+      text: "Sistema de Luckybox • Información oficial",
+    })
+    .setTimestamp();
 
   await sendReply({
     embeds: [infoEmbed],
