@@ -748,6 +748,8 @@ interface LuckyboxDropUsage {
   admin: number;
   date: string;
   weekendKey: string;
+  adminDate?: string;
+  adminDayCount?: number;
   boosterAdminDate?: string;
   boosterAdminCount?: number;
 }
@@ -1062,18 +1064,25 @@ async function checkLuckyboxDropLimit(
       return { allowed: true, remaining: 1 - boosterDayCount, limit: 1 };
     }
 
-    const remaining = Math.max(0, 2 - usage.admin);
-    if (remaining <= 0) {
+    const dayKey = getDateKey(now);
+    const adminDayCount =
+      usage.adminDate === dayKey
+        ? Number(usage.adminDayCount ?? 0)
+        : 0;
+
+    if (adminDayCount >= 1) {
       return {
         allowed: false,
         remaining: 0,
-        limit: 2,
+        limit: 1,
         reason:
-          "Ya se alcanzó el límite de **2 Winter Box Escarcha** para este fin de semana.",
+          now.getDay() === 6
+            ? "Ya se alcanzó el límite de **1 Winter Box Escarcha** para hoy sábado."
+            : "Ya se alcanzó el límite de **1 Winter Box Escarcha** para hoy domingo.",
       };
     }
 
-    return { allowed: true, remaining, limit: 2 };
+    return { allowed: true, remaining: 1 - adminDayCount, limit: 1 };
   }
 
   if (usageKey === "common") {
@@ -1126,15 +1135,21 @@ async function registerLuckyboxDrop(
   const usage = getDropUsage(guildId, now);
   const usageKey = getDropUsageKey(cajaNombre);
 
-  usage[usageKey]++;
-
-  if (usageKey === "admin" && userId && LUCKYBOX_BOOSTER_USER_IDS.includes(userId)) {
+  if (usageKey === "admin") {
     const dayKey = getDateKey(now);
-    usage.boosterAdminCount =
-      usage.boosterAdminDate === dayKey
-        ? Number(usage.boosterAdminCount ?? 0) + 1
-        : 1;
-    usage.boosterAdminDate = dayKey;
+    if (userId && LUCKYBOX_BOOSTER_USER_IDS.includes(userId)) {
+      usage.boosterAdminCount =
+        usage.boosterAdminDate === dayKey
+          ? Number(usage.boosterAdminCount ?? 0) + 1
+          : 1;
+      usage.boosterAdminDate = dayKey;
+    } else {
+      usage.adminDayCount =
+        usage.adminDate === dayKey
+          ? Number(usage.adminDayCount ?? 0) + 1
+          : 1;
+      usage.adminDate = dayKey;
+    }
   }
 
   await saveLuckyboxDropUsage();
