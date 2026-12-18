@@ -1376,45 +1376,132 @@ export const ADMIN_LUCKYBOX_REWARDS = [
   },
 ] as const satisfies readonly LuckyboxReward[];
 
+function pickWeightedAmount(
+  min: number,
+  max: number,
+  step = 100,
+  biasExponent = 2.2,
+): number {
+  const safeMin = Math.min(min, max);
+  const safeMax = Math.max(min, max);
+  // u in [0, 1): u^biasExponent sesga fuerte hacia valores bajos
+  const u = Math.random();
+  const skewed = Math.pow(u, biasExponent);
+  const raw = safeMin + skewed * (safeMax - safeMin);
+  const stepped = Math.round(raw / step) * step;
+  return Math.max(safeMin, Math.min(safeMax, stepped));
+}
+
+function formatMoney(amount: number): string {
+  return `${amount.toLocaleString("en-US")} Frijoles`;
+}
+
 export function pickReward(
   cajaNombre: string,
 ): LuckyboxReward {
-  const rand = Math.random() * 100;
   const nombreLower = cajaNombre.toLowerCase();
-
-  let rewards: readonly LuckyboxReward[];
-  let probabilities: readonly number[];
+  const roll = Math.random() * 100;
 
   if (nombreLower.includes("admin")) {
-    rewards = ADMIN_LUCKYBOX_REWARDS;
-    probabilities = [
-      25.0, 20.0, 15.0, 10.0, 5.0, 3.0, 1.8, 0.2, 4.0, 3.0, 2.0, 1.0, 5.0,
-    ];
-  } else if (
-    nombreLower.includes("épico") ||
-    nombreLower.includes("epico")
-  ) {
-    rewards = EPIC_LUCKYBOX_REWARDS;
-    probabilities = [22.0, 12.0, 5.0, 0.8, 0.2, 35.0, 25.0];
-  } else if (nombreLower.includes("raro")) {
-    rewards = RARE_LUCKYBOX_REWARDS;
-probabilities = [25.0, 12.0, 8.0, 34.0, 20.0];
-  } else {
-    rewards = COMMON_LUCKYBOX_REWARDS;
-    probabilities = [25.0, 20.0, 15.0, 8.0, 3.0, 20.0, 9.0];
-  }
-
-  let acumulado = 0;
-
-  for (let i = 0; i < rewards.length; i++) {
-    acumulado += probabilities[i] ?? 0;
-
-    if (rand <= acumulado) {
-      return rewards[i];
+    // Roles Admin: 4% Sady, 3% Rayi, 2% Santiago, 1% Bax (total 10%) -> 90% plata
+    if (roll < 4.0) {
+      return {
+        texto: `Rol <@&${ROL_ESCLAVO_SADY_ID}>`,
+        valor: 0,
+        tipo: "rol_esclavo_sady",
+        probabilidad: "4.0%",
+      };
     }
+    if (roll < 7.0) {
+      return {
+        texto: `Rol <@&${ROL_ESCLAVO_RAYI_ID}>`,
+        valor: 0,
+        tipo: "rol_esclavo_rayi",
+        probabilidad: "3.0%",
+      };
+    }
+    if (roll < 9.0) {
+      return {
+        texto: `Rol <@&${ROL_ESCLAVO_SANTIAGO_ID}>`,
+        valor: 0,
+        tipo: "rol_esclavo_santiago",
+        probabilidad: "2.0%",
+      };
+    }
+    if (roll < 10.0) {
+      return {
+        texto: `Rol <@&${ROL_ESCLAVO_BAX_ID}>`,
+        valor: 0,
+        tipo: "rol_esclavo_bax",
+        probabilidad: "1.0%",
+      };
+    }
+
+    const amount = pickWeightedAmount(1_200_000, 3_000_000, 1_000, 2.4);
+    return {
+      texto: formatMoney(amount),
+      valor: amount,
+      tipo: "positivo",
+      probabilidad: "90.0% (ponderada)",
+    };
   }
 
-  return rewards[rewards.length - 1];
+  if (nombreLower.includes("épico") || nombreLower.includes("epico")) {
+    // Roles Épico: 0.8% Sady, 0.2% Rayi (total 1%) -> 99% plata
+    if (roll < 0.8) {
+      return {
+        texto: `Rol <@&${ROL_ESCLAVO_SADY_ID}>`,
+        valor: 0,
+        tipo: "rol_esclavo_sady",
+        probabilidad: "0.8%",
+      };
+    }
+    if (roll < 1.0) {
+      return {
+        texto: `Rol <@&${ROL_ESCLAVO_RAYII_ID}>`,
+        valor: 0,
+        tipo: "rol_esclavo_rayii",
+        probabilidad: "0.2%",
+      };
+    }
+
+    const amount = pickWeightedAmount(1_200_000, 2_500_000, 1_000, 2.3);
+    return {
+      texto: formatMoney(amount),
+      valor: amount,
+      tipo: "positivo",
+      probabilidad: "99.0% (ponderada)",
+    };
+  }
+
+  if (nombreLower.includes("raro")) {
+    // Rol Raro: 8% Seguro -> 92% plata
+    if (roll < 8.0) {
+      return {
+        texto: `Rol <@&${ROL_SEGURO_ID}>`,
+        valor: 0,
+        tipo: "rol_seguro",
+        probabilidad: "8.0%",
+      };
+    }
+
+    const amount = pickWeightedAmount(350_000, 550_000, 500, 2.1);
+    return {
+      texto: formatMoney(amount),
+      valor: amount,
+      tipo: "positivo",
+      probabilidad: "92.0% (ponderada)",
+    };
+  }
+
+  // Común: 100% plata
+  const amount = pickWeightedAmount(45_000, 100_000, 100, 2.0);
+  return {
+    texto: formatMoney(amount),
+    valor: amount,
+    tipo: "positivo",
+    probabilidad: "100.0% (ponderada)",
+  };
 }
 
 function normalizeName(value: string): string {
