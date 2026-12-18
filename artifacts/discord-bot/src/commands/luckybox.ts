@@ -550,8 +550,7 @@ const LUCKYBOX_DROP_AUTHORIZED_ROLES: readonly string[] = [
 // IDs exclusivos de usuarios con comportamiento de booster y canal restringido
 const LUCKYBOX_BOOSTER_USER_IDS: readonly string[] = [
   "1503876451315880016", // Sowi
-  "1513030929206087752", // Héctor
-  "1553792130261057565", // Isidora
+  "1503447443700977756", // Leva
 ];
 
 const EVENT_ORGANIZER_ROLE_ID = "1557150990166134836";
@@ -749,6 +748,8 @@ interface LuckyboxDropUsage {
   admin: number;
   date: string;
   weekendKey: string;
+  boosterAdminDate?: string;
+  boosterAdminCount?: number;
 }
 
 const LUCKYBOX_DROP_LIMIT_FILE =
@@ -1030,27 +1031,35 @@ async function checkLuckyboxDropLimit(
   const usage = getDropUsage(guildId, now);
 
   if (usageKey === "admin") {
-    if (isBoosterUser) {
-      const weeklyAdminCount = usage.admin;
-      if (weeklyAdminCount >= 1) {
-        return {
-          allowed: false,
-          remaining: 0,
-          limit: 1,
-          reason: "Ya alcanzaste el límite de **1 Winter Box Escarcha** semanal en el chat de boosters.",
-        };
-      }
-      return { allowed: true, remaining: 1 - weeklyAdminCount, limit: 1 };
-    }
-
     if (!isWeekend(now)) {
       return {
         allowed: false,
         remaining: 0,
-        limit: 2,
+        limit: isBoosterUser ? 1 : 2,
         reason:
           "Las **Winter Box Escarcha** solamente pueden soltarse los sábados y domingos.",
       };
+    }
+
+    if (isBoosterUser) {
+      const dayKey = getDateKey(now);
+      const boosterDayCount =
+        usage.boosterAdminDate === dayKey
+          ? Number(usage.boosterAdminCount ?? 0)
+          : 0;
+
+      if (boosterDayCount >= 1) {
+        return {
+          allowed: false,
+          remaining: 0,
+          limit: 1,
+          reason:
+            now.getDay() === 6
+              ? "Ya alcanzaste el límite de **1 Winter Box Escarcha** para hoy sábado."
+              : "Ya alcanzaste el límite de **1 Winter Box Escarcha** para hoy domingo.",
+        };
+      }
+      return { allowed: true, remaining: 1 - boosterDayCount, limit: 1 };
     }
 
     const remaining = Math.max(0, 2 - usage.admin);
@@ -1109,21 +1118,24 @@ async function checkLuckyboxDropLimit(
 async function registerLuckyboxDrop(
   guildId: string,
   cajaNombre: string,
+  userId?: string,
 ): Promise<void> {
   await loadLuckyboxDropUsage();
 
-  const usage =
-    getDropUsage(
-      guildId,
-      new Date(),
-    );
-
-  const usageKey =
-    getDropUsageKey(
-      cajaNombre,
-    );
+  const now = new Date();
+  const usage = getDropUsage(guildId, now);
+  const usageKey = getDropUsageKey(cajaNombre);
 
   usage[usageKey]++;
+
+  if (usageKey === "admin" && userId && LUCKYBOX_BOOSTER_USER_IDS.includes(userId)) {
+    const dayKey = getDateKey(now);
+    usage.boosterAdminCount =
+      usage.boosterAdminDate === dayKey
+        ? Number(usage.boosterAdminCount ?? 0) + 1
+        : 1;
+    usage.boosterAdminDate = dayKey;
+  }
 
   await saveLuckyboxDropUsage();
 }
@@ -1142,6 +1154,7 @@ export interface ActiveLuckyboxDrop {
   readonly guildId: string;
   readonly channelId: string;
   readonly messageId: string;
+  readonly droppedBy: string;
   readonly cajaNombre: string;
   readonly itemId: string;
 
@@ -1840,13 +1853,11 @@ export async function syncTopCasinoRole(
       };
     }
 
-    // Aseguramos la carga de todos los miembros del servidor en caché
     await guild.members.fetch();
 
     let addedCount = 0;
     let removedCount = 0;
 
-    // Recorremos la caché global de miembros del servidor para quitar el rol a quienes ya no están en el Top 10
     for (const [, member] of guild.members.cache) {
       if (!member.roles.cache.has(ROL_TOP_CASINO_ID)) {
         continue;
@@ -1872,7 +1883,6 @@ export async function syncTopCasinoRole(
       }
     }
 
-    // Asignamos el rol a los nuevos usuarios que ingresaron al Top 10
     for (const userData of topUsers) {
       const userId =
         userData?.user_id ??
@@ -1989,7 +1999,6 @@ function hasLuckyboxDropPermission(
     };
   },
 ): boolean {
-  // Si es uno de los usuarios especiales de boosters, se les otorga permiso automático
   if (LUCKYBOX_BOOSTER_USER_IDS.includes(member.id)) {
     return true;
   }
@@ -2208,6 +2217,7 @@ async function handleLuckyboxDrop(
       guildId: guild.id,
       channelId: dropMessage.channelId,
       messageId: dropMessage.id,
+      droppedBy: moderatorUser.id,
       cajaNombre,
       itemId,
       claimed: false,
@@ -2216,6 +2226,7 @@ async function handleLuckyboxDrop(
     await registerLuckyboxDrop(
       guild.id,
       cajaNombre,
+      moderatorUser.id,
     );
 
     await sendLuckyboxDropLog(
@@ -2324,6 +2335,16 @@ export async function handleLuckyboxDropButton(
     await interaction.reply({
       content:
         "❌ Esta Luckybox ya no está disponible. Es posible que el bot haya sido reiniciado.",
+      flags:
+        MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  if (drop.droppedBy === interaction.user.id) {
+    await interaction.reply({
+      content:
+        "❌ No podés reclamar una Luckybox que vos mismo soltaste.",
       flags:
         MessageFlags.Ephemeral,
     });
@@ -2680,7 +2701,6 @@ function pickSuperBoosterReward(): { tipo: "caja" | "bomba"; nombre: string; cos
   const rand = Math.random() * 100;
   let acumulado = 0;
 
-  // Probabilidades de cajas (Mayor chance, bajando a medida que es más rara)
   const cajas = [
     { nombre: "Winter Box Común", prob: 40.0 },
     { nombre: "Winter Box Raro", prob: 22.0 },
@@ -2695,7 +2715,6 @@ function pickSuperBoosterReward(): { tipo: "caja" | "bomba"; nombre: string; cos
     }
   }
 
-  // Probabilidades de bombas (Menor chance general, bajando si es más cara/rara)
   const bombas = [
     { nombre: "Bomba Común", costo: 30000, prob: 15.0 },
     { nombre: "Bomba Rara", costo: 100000, prob: 8.0 },
@@ -2824,7 +2843,6 @@ async function handleCollect(
 
     const collectDate = new Date();
 
-    // LÓGICA EXCLUSIVA PARA SUPER BOOSTER Y JEFE
     if (hasSpecialCollect) {
       const reward = pickSuperBoosterReward();
 
@@ -2858,7 +2876,6 @@ async function handleCollect(
         await sendReply({ embeds: [successEmbed] });
         return;
       } else {
-        // Es una bomba: se le descuenta plata del efectivo (cash)
         const costo = reward.costo ?? 0;
         await unb.editUserBalance(guild.id, user.id, { cash: -costo });
 
@@ -2886,7 +2903,6 @@ async function handleCollect(
       }
     }
 
-    // LÓGICA NORMAL PARA LOS DEMÁS ROLES DE COLLECT
     const rewards = getCollectRewards(collectRoles);
 
     if (rewards.length === 0) {
@@ -3152,7 +3168,6 @@ async function handleLuckyboxRepartir(
   targetUser3: User,
 ): Promise<void> {
   try {
-    // 1. Validar rol del jefe (1568863822016684074)
     const member = await guild.members.fetch(moderatorUser.id).catch(() => null);
     if (!member || !member.roles.cache.has(ROL_REPARTIR_LUCKYBOX_ID)) {
       await sendReply({
@@ -3162,7 +3177,6 @@ async function handleLuckyboxRepartir(
       return;
     }
 
-    // Validar que no se repitan usuarios
     const targetUsers = [targetUser1, targetUser2, targetUser3];
     const uniqueIds = new Set(targetUsers.map((u) => u.id));
     if (uniqueIds.size !== 3) {
@@ -3193,7 +3207,6 @@ async function handleLuckyboxRepartir(
       return;
     }
 
-    // 2. Comprobar obligatoriamente que los 3 tengan el rol de casino (1543094224403308639)
     const sinRol: string[] = [];
     const fetchedMembers: any[] = [];
 
@@ -3216,12 +3229,10 @@ async function handleLuckyboxRepartir(
       return;
     }
 
-    // Actualizar ganadores recientes y timestamps
     userState.lastWinners = targetUsers.map((w) => w.id);
     userState.timestamps.push(now);
     await saveRepartirState();
 
-    // 3. Asignar cajas (25% probabilidad de Escarcha/Admin, las demás Raro/Épico)
     const cajasDisponibles = ["Winter Box Épico", "Winter Box Raro"];
     let adminAvailable = true;
     const assignedBoxes: string[] = [];
@@ -3236,7 +3247,6 @@ async function handleLuckyboxRepartir(
       }
     }
 
-    // 4. Añadir al inventario de UnbelievaBoat
     for (let i = 0; i < targetUsers.length; i++) {
       const winner = targetUsers[i];
       const cajaNombre = assignedBoxes[i];
@@ -3246,7 +3256,6 @@ async function handleLuckyboxRepartir(
       }
     }
 
-    // 5. Enviar anuncio público al canal de casino
     const anuncioChannel = await guild.client.channels.fetch(CANAL_ANUNCIOS_CASINO_ID).catch(() => null);
     if (!anuncioChannel || !anuncioChannel.isTextBased() || !("send" in anuncioChannel)) {
       await sendReply({
@@ -3438,10 +3447,6 @@ async function handleRobar(
   );
 
   try {
-    // --------------------------------------------------
-    // 1. VALIDACIONES INICIALES
-    // --------------------------------------------------
-
     if (thiefUser.id === targetUser.id) {
       await sendReply({
         content: "❌ No podés robarte a vos mismo.",
@@ -3462,10 +3467,6 @@ async function handleRobar(
       return;
     }
 
-    // --------------------------------------------------
-    // 2. VALIDAR ROL SEGURO
-    // --------------------------------------------------
-
     if (targetMember.roles.cache.has(ROL_SEGURO_ID)) {
       await sendReply({
         content:
@@ -3474,10 +3475,6 @@ async function handleRobar(
 
       return;
     }
-
-    // --------------------------------------------------
-    // 3. VERIFICAR INVENTARIO DE LA VÍCTIMA
-    // --------------------------------------------------
 
     const items = await getUserInventory(
       guildId,
@@ -3511,10 +3508,6 @@ async function handleRobar(
       );
     }
 
-    // --------------------------------------------------
-    // 4. VALIDAR COOLDOWN
-    // --------------------------------------------------
-
     await loadRobarCooldowns();
 
     const now = Date.now();
@@ -3534,8 +3527,6 @@ async function handleRobar(
       return;
     }
 
-    // Evita que dos comandos simultáneos del mismo usuario
-    // puedan superar la comprobación del cooldown.
     if (activeLuckyboxRobs.has(cooldownKey)) {
       await sendReply({
         content:
@@ -3548,17 +3539,9 @@ async function handleRobar(
     activeLuckyboxRobs.add(cooldownKey);
 
     try {
-      // --------------------------------------------------
-      // 5. PROBABILIDAD 50/50
-      // --------------------------------------------------
-
       const robberySucceeded = Math.random() < 0.5;
 
       if (robberySucceeded) {
-        // ----------------------------------------------
-        // ESCENARIO A: ROBO EXITOSO
-        // ----------------------------------------------
-
         await removeInventoryItem(
           guildId,
           targetUser.id,
@@ -3574,8 +3557,6 @@ async function handleRobar(
             1,
           );
         } catch (deliveryError) {
-          // Si no se pudo entregar al ladrón,
-          // intentamos devolver la caja a su dueño.
           try {
             await addInventoryItem(
               guildId,
@@ -3621,10 +3602,6 @@ async function handleRobar(
 
         return;
       }
-
-      // ----------------------------------------------
-      // ESCENARIO B: BOMBA TRAMPA
-      // ----------------------------------------------
 
       const normalizedCaja = normalizeName(cajaNombre);
 
@@ -4575,7 +4552,7 @@ export async function run(
       }
 
       const organizerChannelIds = [
-        "1572011359170863306",
+        "1579354748920930414",
         "1483361912904224799",
       ] as const;
 
@@ -4617,7 +4594,6 @@ export async function run(
       return;
     }
 
-    // Si es Booster, mantiene su canal exclusivo
     if (isBoosterUser) {
       const cajaArguments = args.slice(offset).join(" ").trim();
 
@@ -4656,7 +4632,6 @@ export async function run(
       return;
     }
 
-    // Para Bang, Dev y Managers: el canal se extrae si se menciona, o usa el canal actual por defecto
     const mentionedChannel = message.mentions.channels.first();
     const targetChannel = mentionedChannel ?? message.channel;
 
