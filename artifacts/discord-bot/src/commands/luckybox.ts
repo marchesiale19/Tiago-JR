@@ -93,7 +93,7 @@ async function sendLuckyboxLog(
     const logEmbed =
       new EmbedBuilder()
         .setColor(0x57F287)
-        .setTitle("🎁 Registro de Luckybox entregada")
+        .setTitle("<:WinterBox:1580421172636426262> Registro de Luckybox entregada")
         .setDescription(
           `**${moderatorUser.username}** le entregó una **${cajaNombre}** a **${targetUser.username}**.`,
         )
@@ -1712,7 +1712,7 @@ async function sendLuckyboxDropLog(
 
     const logEmbed = new EmbedBuilder()
       .setColor(0xFFA500)
-      .setTitle("🎁 Registro de Luckybox Drop")
+      .setTitle("<:WinterBox:1580421172636426262> Registro de Luckybox Drop")
       .setDescription(
         `**${moderatorUser.username}** soltó una **${cajaNombre}**.`,
       )
@@ -2014,7 +2014,7 @@ export function createLuckyboxDropEmbed(
       LUCKYBOX_DROP_ORANGE,
     )
     .setTitle(
-      "🎁 ¡Luckybox soltada!",
+      "<:WinterBox:1580421172636426262> ¡Luckybox soltada!",
     )
     .setDescription(
       `¡Se ha soltado una **${cajaNombre}**!\n\n` +
@@ -2062,7 +2062,7 @@ function createLuckyboxClaimedEmbed(
       LUCKYBOX_DROP_GREEN,
     )
     .setTitle(
-      "🎁 ¡Luckybox reclamada!",
+      "<:WinterBox:1580421172636426262> ¡Luckybox reclamada!",
     )
     .setDescription(
       `La **${cajaNombre}** fue reclamada correctamente.`,
@@ -3019,7 +3019,7 @@ async function handleCollect(
 
     const successEmbed = new EmbedBuilder()
       .setColor("Orange")
-      .setTitle("🎁 ¡Collect realizado con éxito!")
+      .setTitle("<:WinterBox:1580421172636426262> ¡Collect realizado con éxito!")
       .setDescription(
         `<@${user.id}>, reclamaste correctamente tu Collect.`,
       )
@@ -3035,7 +3035,7 @@ async function handleCollect(
           inline: true,
         },
         {
-          name: "🎁 Recompensas obtenidas",
+          name: "<:WinterBox:1580421172636426262> Recompensas obtenidas",
           value:
             rewardText || "No se pudieron determinar las recompensas.",
           inline: false,
@@ -3384,7 +3384,7 @@ async function handleDar(
       new EmbedBuilder()
         .setColor("Green")
         .setTitle(
-          "🎁 ¡Caja entregada!",
+          "<:WinterBox:1580421172636426262> ¡Caja entregada!",
         )
         .setDescription(
           `El usuario <@${moderatorUser.id}> le entregó un **${cajaNombre}** a <@${targetUser.id}>.`,
@@ -3819,7 +3819,7 @@ async function handleAbrir(
       new EmbedBuilder()
         .setColor("Orange")
         .setTitle(
-          `🎁 ${cajaNombre} abierta`,
+          `<:WinterBox:1580421172636426262> ${cajaNombre} abierta`,
         )
         .setDescription(
           `¡<@${userId}> abrió su **${cajaNombre}**!`,
