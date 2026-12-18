@@ -52,6 +52,9 @@ const BOMB_COIN_EMOJI =
 const BOMB_EMOJI =
   "<:Bomba:1580421216680804352>";
 
+const WINTER_BOX_EMOJI =
+  "<:WinterBox:1580421172636426262>";
+
 const BOMB_DROP_ORANGE = 0xffa500;
 
 /* ========================================================================== */
@@ -799,7 +802,7 @@ export function createBombDropEmbed(
 
   return new EmbedBuilder()
     .setColor(BOMB_DROP_ORANGE)
-    .setTitle(`🎁 ¡Bomba soltada!`)
+    .setTitle(`${WINTER_BOX_EMOJI} ¡Bomba soltada!`)
     .setDescription(
       `¡Se ha soltado una **${config.name}**!\n\n` +
         `El primero en presionar **Reclamar** activa la bomba.`,
@@ -942,7 +945,7 @@ export function createBombDropButton(
   const button = new ButtonBuilder()
     .setCustomId(`${BOMB_DROP_BUTTON_PREFIX}:${dropId}`)
     .setLabel("Reclamar")
-    .setEmoji("🎁")
+    .setEmoji(WINTER_BOX_EMOJI)
     .setStyle(ButtonStyle.Primary)
     .setDisabled(disabled);
 
