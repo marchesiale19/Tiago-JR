@@ -394,24 +394,24 @@ export const COLLECT_ROLES = {
     roleName: "👑ヽEXITOSO",
     rewards: [
       {
-        cajaNombre: "Mr Lucky Común",
+        cajaNombre: "Winter Box Común",
         quantity: 1,
       },
     ],
   },
-  
-SUPER_BOOSTER: {
+
+  SUPER_BOOSTER: {
     roleId: "1529006891605295276",
     roleName: "⚡ Super Booster",
-    rewards: [], 
+    rewards: [],
   },
-  
+
   MEJOR_MIEMBRO: {
     roleId: "1525558946272772247",
     roleName: "⭐️ヽMEJOR MIEMBRO",
     rewards: [
       {
-        cajaNombre: "Mr Lucky Raro",
+        cajaNombre: "Winter Box Raro",
         quantity: 1,
       },
     ],
@@ -422,7 +422,7 @@ SUPER_BOOSTER: {
     roleName: "🌟ヽMIEMBRO DEL MES",
     rewards: [
       {
-        cajaNombre: "Mr Lucky Épico",
+        cajaNombre: "Winter Box Épico",
         quantity: 1,
       },
     ],
@@ -433,11 +433,11 @@ SUPER_BOOSTER: {
     roleName: "🏆 ヽCAMPEON",
     rewards: [
       {
-        cajaNombre: "Mr Lucky Épico",
+        cajaNombre: "Winter Box Épico",
         quantity: 1,
       },
       {
-        cajaNombre: "Mr Lucky Raro",
+        cajaNombre: "Winter Box Raro",
         quantity: 1,
       },
     ],
@@ -449,22 +449,22 @@ SUPER_BOOSTER: {
 /* ========================================================================== */
 
 const LUCKYBOX_IDS: Record<string, string> = {
-  "mr lucky común":
+  "winter box común":
     "1545211721772305804",
 
-  "mr lucky comun":
+  "winter box comun":
     "1545211721772305804",
 
-  "mr lucky raro":
+  "winter box raro":
     "1548866970819101248",
 
-  "mr lucky épico":
+  "winter box épico":
     "1461518959055602890",
 
-  "mr lucky epico":
+  "winter box epico":
     "1461518959055602890",
 
-  "mr lucky admin":
+  "winter box escarcha":
     "1461563297299040148",
 };
 
@@ -482,9 +482,9 @@ export const AUTHORIZED_ROLES: readonly string[] = [
 /* ========================================================================== */
 
 const ROL_REPARTIR_LUCKYBOX_ID = "1568863822016684074";
-const CANAL_ANUNCIOS_CASINO_ID = "1543114382689574932"; 
-const ROL_CASINO_PARTICIPANTE_ID = "1543094224403308639"; 
-const REPARTIR_COOLDOWN_MS = 24 * 60 * 60 * 1000; 
+const CANAL_ANUNCIOS_CASINO_ID = "1543114382689574932";
+const ROL_CASINO_PARTICIPANTE_ID = "1543094224403308639";
+const REPARTIR_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const REPARTIR_MAX_USOS = 3;
 const IMAGEN_JEFE_DECIDIDO = "https://i.postimg.cc/G2WLQkCm/Gemini-Generated-Image-dk7pskdk7pskdk7p.jpg";
 const REPARTIR_STATE_FILE = path.join(
@@ -557,9 +557,9 @@ const LUCKYBOX_BOOSTER_USER_IDS: readonly string[] = [
 const EVENT_ORGANIZER_ROLE_ID = "1557150990166134836";
 const EVENT_ORGANIZER_MAX_DROPS = 3;
 const EVENT_ORGANIZER_BOXES = [
-  "Mr Lucky Común",
-  "Mr Lucky Raro",
-  "Mr Lucky Épico",
+  "Winter Box Común",
+  "Winter Box Raro",
+  "Winter Box Épico",
 ] as const;
 
 const BRAZIL_TIME_ZONE = "America/Cuiaba";
@@ -724,19 +724,19 @@ async function consumeOrganizerDrop(guildId: string, userId: string): Promise<vo
 /* ========================================================================== */
 
 const LUCKYBOX_DROP_LIMITS = {
-  "Mr Lucky Común": {
+  "Winter Box Común": {
     max: 6,
     period: "day",
   },
-  "Mr Lucky Raro": {
+  "Winter Box Raro": {
     max: 3,
     period: "day",
   },
-  "Mr Lucky Épico": {
+  "Winter Box Épico": {
     max: 2,
     period: "day",
   },
-  "MR LUCKY ADMIN": {
+  "Winter Box Escarcha": {
     max: 2,
     period: "weekend",
   },
@@ -1010,11 +1010,11 @@ async function checkLuckyboxDropLimit(
   limit: number;
   reason?: string;
 }> {
-const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(userId);
+  const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(userId);
   const usageKey = getDropUsageKey(cajaNombre);
   if (isAdminAbuseActive(guildId)) {
-  return { allowed: true, remaining: 999, limit: 999 };
-}
+    return { allowed: true, remaining: 999, limit: 999 };
+  }
 
   if (isBoosterUser && usageKey !== "admin") {
     return {
@@ -1037,7 +1037,7 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(userId);
           allowed: false,
           remaining: 0,
           limit: 1,
-          reason: "Ya alcanzaste el límite de **1 Mr Lucky Admin** semanal en el chat de boosters.",
+          reason: "Ya alcanzaste el límite de **1 Winter Box Escarcha** semanal en el chat de boosters.",
         };
       }
       return { allowed: true, remaining: 1 - weeklyAdminCount, limit: 1 };
@@ -1049,7 +1049,7 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(userId);
         remaining: 0,
         limit: 2,
         reason:
-          "Las **Mr Lucky Admin** solamente pueden soltarse los sábados y domingos.",
+          "Las **Winter Box Escarcha** solamente pueden soltarse los sábados y domingos.",
       };
     }
 
@@ -1060,7 +1060,7 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(userId);
         remaining: 0,
         limit: 2,
         reason:
-          "Ya se alcanzó el límite de **2 Mr Lucky Admin** para este fin de semana.",
+          "Ya se alcanzó el límite de **2 Winter Box Escarcha** para este fin de semana.",
       };
     }
 
@@ -1074,7 +1074,7 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(userId);
         allowed: false,
         remaining: 0,
         limit: 6,
-        reason: "Ya se alcanzó el límite de **6 Mr Lucky Común** para hoy.",
+        reason: "Ya se alcanzó el límite de **6 Winter Box Común** para hoy.",
       };
     }
     return { allowed: true, remaining, limit: 6 };
@@ -1087,7 +1087,7 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(userId);
         allowed: false,
         remaining: 0,
         limit: 3,
-        reason: "Ya se alcanzó el límite de **3 Mr Lucky Raro** para hoy.",
+        reason: "Ya se alcanzó el límite de **3 Winter Box Raro** para hoy.",
       };
     }
     return { allowed: true, remaining, limit: 3 };
@@ -1099,7 +1099,7 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(userId);
       allowed: false,
       remaining: 0,
       limit: 2,
-      reason: "Ya se alcanzó el límite de **2 Mr Lucky Épico** para hoy.",
+      reason: "Ya se alcanzó el límite de **2 Winter Box Épico** para hoy.",
     };
   }
 
@@ -1399,11 +1399,11 @@ function formatMoney(amount: number): string {
 export function pickReward(
   cajaNombre: string,
 ): LuckyboxReward {
-  const nombreLower = cajaNombre.toLowerCase();
+  const nombreLower = normalizeName(cajaNombre);
   const roll = Math.random() * 100;
 
-  if (nombreLower.includes("admin")) {
-    // Roles Admin: 4% Sady, 3% Rayi, 2% Santiago, 1% Bax (total 10%) -> 90% plata
+  if (nombreLower.includes("escarcha") || nombreLower.includes("admin")) {
+    // Roles Escarcha/Admin: 4% Sady, 3% Rayi, 2% Santiago, 1% Bax (total 10%) -> 90% plata
     if (roll < 4.0) {
       return {
         texto: `Rol <@&${ROL_ESCLAVO_SADY_ID}>`,
@@ -1446,7 +1446,7 @@ export function pickReward(
     };
   }
 
-  if (nombreLower.includes("épico") || nombreLower.includes("epico")) {
+  if (nombreLower.includes("epico")) {
     // Roles Épico: 0.8% Sady, 0.2% Rayi (total 1%) -> 99% plata
     if (roll < 0.8) {
       return {
@@ -1518,17 +1518,17 @@ export function getLuckyboxItemId(
   const normalized = normalizeName(cajaNombre);
 
   switch (normalized) {
-    case "mr lucky comun":
-      return LUCKYBOX_IDS["mr lucky comun"];
+    case "winter box comun":
+      return LUCKYBOX_IDS["winter box comun"];
 
-    case "mr lucky raro":
-      return LUCKYBOX_IDS["mr lucky raro"];
+    case "winter box raro":
+      return LUCKYBOX_IDS["winter box raro"];
 
-    case "mr lucky epico":
-      return LUCKYBOX_IDS["mr lucky epico"];
+    case "winter box epico":
+      return LUCKYBOX_IDS["winter box epico"];
 
-    case "mr lucky admin":
-      return LUCKYBOX_IDS["mr lucky admin"];
+    case "winter box escarcha":
+      return LUCKYBOX_IDS["winter box escarcha"];
 
     default:
       return undefined;
@@ -1540,7 +1540,7 @@ function getRewardsArray(
 ): readonly LuckyboxReward[] {
   const lower = normalizeName(cajaNombre);
 
-  if (lower.includes("admin")) {
+  if (lower.includes("escarcha") || lower.includes("admin")) {
     return ADMIN_LUCKYBOX_REWARDS;
   }
 
@@ -1758,7 +1758,6 @@ async function sendLuckyboxDropLog(
     await channel.send({
       embeds: [logEmbed],
     });
-
   } catch (err) {
     logger.error(
       {
@@ -1992,7 +1991,7 @@ function hasLuckyboxDropPermission(
 ): boolean {
   // Si es uno de los usuarios especiales de boosters, se les otorga permiso automático
   if (LUCKYBOX_BOOSTER_USER_IDS.includes(member.id)) {
-    return true; 
+    return true;
   }
 
   if (member.roles.cache.has(EVENT_ORGANIZER_ROLE_ID)) {
@@ -2310,7 +2309,7 @@ export async function handleLuckyboxDropButton(
     !member.roles.cache.has(ROL_REQUERIDO_ABRIR_ID)
   ) {
     await interaction.reply({
-      content: `❌ Necesitás tener el rol de Casino para poder reclamar esta luckybox.`,
+      content: "❌ Necesitás tener el rol de Casino para poder reclamar esta luckybox.",
       flags: MessageFlags.Ephemeral,
     });
     return;
@@ -2406,7 +2405,6 @@ export async function handleLuckyboxDropButton(
       content: `🎉 ¡Felicidades <@${interaction.user.id}>! Reclamaste exitosamente un/a **${drop.cajaNombre}** y se añadió a tu inventario de UnbelievaBoat.`,
       flags: MessageFlags.Ephemeral,
     });
-
   } catch (err) {
     drop.claimed = false;
     drop.claimedBy = undefined;
@@ -2684,10 +2682,10 @@ function pickSuperBoosterReward(): { tipo: "caja" | "bomba"; nombre: string; cos
 
   // Probabilidades de cajas (Mayor chance, bajando a medida que es más rara)
   const cajas = [
-    { nombre: "Mr Lucky Común", prob: 40.0 },
-    { nombre: "Mr Lucky Raro", prob: 22.0 },
-    { nombre: "Mr Lucky Épico", prob: 8.0 },
-    { nombre: "Mr Lucky Admin", prob: 3.0 },
+    { nombre: "Winter Box Común", prob: 40.0 },
+    { nombre: "Winter Box Raro", prob: 22.0 },
+    { nombre: "Winter Box Épico", prob: 8.0 },
+    { nombre: "Winter Box Escarcha", prob: 3.0 },
   ];
 
   for (const caja of cajas) {
@@ -2712,7 +2710,7 @@ function pickSuperBoosterReward(): { tipo: "caja" | "bomba"; nombre: string; cos
     }
   }
 
-  return { tipo: "caja", nombre: "Mr Lucky Común" };
+  return { tipo: "caja", nombre: "Winter Box Común" };
 }
 
 async function handleCollect(
@@ -2732,7 +2730,7 @@ async function handleCollect(
       return;
     }
 
-   const collectRoles = getCollectRolesForMember(member);
+    const collectRoles = getCollectRolesForMember(member);
 
     if (collectRoles.length === 0) {
       const embed = new EmbedBuilder()
@@ -2762,7 +2760,7 @@ async function handleCollect(
       return;
     }
 
-   const isSuperBooster = member.roles.cache.has(ROL_SUPER_BOOSTER_ID);
+    const isSuperBooster = member.roles.cache.has(ROL_SUPER_BOOSTER_ID);
     const isJefeRole = member.roles.cache.has(ROL_REPARTIR_LUCKYBOX_ID);
 
     const hasSpecialCollect = isSuperBooster || isJefeRole;
@@ -2814,9 +2812,9 @@ async function handleCollect(
               inline: false,
             },
           )
-        .setFooter({
-          text: hasSpecialCollect ? "El cooldown especial es de 2 días." : "El cooldown es de 6 días por servidor y usuario.",
-        })
+          .setFooter({
+            text: hasSpecialCollect ? "El cooldown especial es de 2 días." : "El cooldown es de 6 días por servidor y usuario.",
+          })
           .setTimestamp();
 
         await sendReply({ embeds: [cooldownEmbed] });
@@ -2826,7 +2824,7 @@ async function handleCollect(
 
     const collectDate = new Date();
 
-// LÓGICA EXCLUSIVA PARA SUPER BOOSTER Y JEFE
+    // LÓGICA EXCLUSIVA PARA SUPER BOOSTER Y JEFE
     if (hasSpecialCollect) {
       const reward = pickSuperBoosterReward();
 
@@ -2859,7 +2857,6 @@ async function handleCollect(
 
         await sendReply({ embeds: [successEmbed] });
         return;
-    
       } else {
         // Es una bomba: se le descuenta plata del efectivo (cash)
         const costo = reward.costo ?? 0;
@@ -3001,10 +2998,10 @@ async function handleCollect(
     }
 
     const rewardOrder = [
-      "Mr Lucky Común",
-      "Mr Lucky Raro",
-      "Mr Lucky Épico",
-      "Mr Lucky Admin",
+      "Winter Box Común",
+      "Winter Box Raro",
+      "Winter Box Épico",
+      "Winter Box Escarcha",
     ];
 
     const rewardText = rewardOrder
@@ -3091,14 +3088,13 @@ async function handleInfo(
   sendReply: ReplyFunction,
   cajaNombre: string,
 ): Promise<void> {
-
   const MONEDA_EMOJI = "<:Baston:1579990989068837069>";
   const lower = normalizeName(cajaNombre);
 
   let rangoTexto = "";
   let rolesTexto = "Ninguno";
 
-  if (lower.includes("admin")) {
+  if (lower.includes("escarcha") || lower.includes("admin")) {
     rangoTexto = `• **1,200,000 – 3,000,000 ${MONEDA_EMOJI}** — \`90.0% (ponderada)\``;
     rolesTexto = [
       `• Rol <@&${ROL_ESCLAVO_SADY_ID}> — \`4.0%\``,
@@ -3225,14 +3221,14 @@ async function handleLuckyboxRepartir(
     userState.timestamps.push(now);
     await saveRepartirState();
 
-    // 3. Asignar cajas (25% probabilidad de Admin, las demás Raro/Épico)
-    const cajasDisponibles = ["Mr Lucky Épico", "Mr Lucky Raro"];
+    // 3. Asignar cajas (25% probabilidad de Escarcha/Admin, las demás Raro/Épico)
+    const cajasDisponibles = ["Winter Box Épico", "Winter Box Raro"];
     let adminAvailable = true;
     const assignedBoxes: string[] = [];
 
     for (let i = 0; i < targetUsers.length; i++) {
       if (adminAvailable && Math.random() < 0.25) {
-        assignedBoxes.push("Mr Lucky Admin");
+        assignedBoxes.push("Winter Box Escarcha");
         adminAvailable = false;
       } else {
         const randomBox = cajasDisponibles[Math.floor(Math.random() * cajasDisponibles.length)];
@@ -3298,7 +3294,6 @@ async function handleLuckyboxRepartir(
       content: `✅ ¡Proceso completado con éxito! Se entregaron las cajas y se publicó el anuncio en <#${CANAL_ANUNCIOS_CASINO_ID}>. Te quedan **${usosRestantes} usos** disponibles en las próximas 24 horas.`,
       flags: MessageFlags.Ephemeral,
     });
-
   } catch (err: any) {
     logger.error({ err, guildId: guild.id }, "Error al ejecutar luckybox repartir.");
     await sendReply({
@@ -3416,7 +3411,7 @@ async function handleDar(
           targetUser.id,
         cajaNombre,
       },
-      "Error al dar item de mr lucky.",
+      "Error al dar item de winter box.",
     );
 
     await sendReply({
@@ -3626,7 +3621,7 @@ async function handleRobar(
 
         return;
       }
-      
+
       // ----------------------------------------------
       // ESCENARIO B: BOMBA TRAMPA
       // ----------------------------------------------
@@ -3634,7 +3629,7 @@ async function handleRobar(
       const normalizedCaja = normalizeName(cajaNombre);
 
       const bombType: BombType =
-        normalizedCaja.includes("admin")
+        normalizedCaja.includes("escarcha") || normalizedCaja.includes("admin")
           ? "admin"
           : normalizedCaja.includes("epico")
             ? "epico"
@@ -3716,11 +3711,11 @@ async function handleAbrir(
       !member.roles.cache.has(ROL_REQUERIDO_ABRIR_ID)
     ) {
       await sendReply({
-        content: `❌ Necesitás tener el rol de Casino para poder abrir una luckybox.`,
+        content: "❌ Necesitás tener el rol de Casino para poder abrir una luckybox.",
       });
       return;
     }
-    
+
     const items =
       await getUserInventory(
         guildId,
@@ -3876,7 +3871,7 @@ async function handleAbrir(
           targetUser.id,
         cajaNombre,
       },
-      "Error validando inventario para Mr Lucky.",
+      "Error validando inventario para Winter Box.",
     );
 
     await sendReply({
@@ -3890,7 +3885,7 @@ export const data =
   new SlashCommandBuilder()
     .setName("luckybox")
     .setDescription(
-      "Gestioná y abrí tus cajas Mr Lucky.",
+      "Gestioná y abrí tus cajas Winter Box.",
     )
     .addSubcommand(
       (subcommand) =>
@@ -3917,20 +3912,20 @@ export const data =
                 .setRequired(true)
                 .addChoices(
                   {
-                    name: "Mr Lucky Común",
-                    value: "Mr Lucky Común",
+                    name: "Winter Box Común",
+                    value: "Winter Box Común",
                   },
                   {
-                    name: "Mr Lucky Raro",
-                    value: "Mr Lucky Raro",
+                    name: "Winter Box Raro",
+                    value: "Winter Box Raro",
                   },
                   {
-                    name: "Mr Lucky Épico",
-                    value: "Mr Lucky Épico",
+                    name: "Winter Box Épico",
+                    value: "Winter Box Épico",
                   },
                   {
-                    name: "Mr Lucky Admin",
-                    value: "Mr Lucky Admin",
+                    name: "Winter Box Escarcha",
+                    value: "Winter Box Escarcha",
                   },
                 ),
           )
@@ -3952,32 +3947,32 @@ export const data =
         subcommand
           .setName("abrir")
           .setDescription(
-            "Abrí un Mr Lucky si lo tenés en tu inventario.",
+            "Abrí una Winter Box si la tenés en tu inventario.",
           )
           .addStringOption(
             (option) =>
               option
                 .setName("caja")
                 .setDescription(
-                  "Elegí el tipo de Mr Lucky que querés abrir.",
+                  "Elegí el tipo de Winter Box que querés abrir.",
                 )
                 .setRequired(true)
                 .addChoices(
                   {
-                    name: "Mr Lucky Común",
-                    value: "Mr Lucky Común",
+                    name: "Winter Box Común",
+                    value: "Winter Box Común",
                   },
                   {
-                    name: "Mr Lucky Raro",
-                    value: "Mr Lucky Raro",
+                    name: "Winter Box Raro",
+                    value: "Winter Box Raro",
                   },
                   {
-                    name: "Mr Lucky Épico",
-                    value: "Mr Lucky Épico",
+                    name: "Winter Box Épico",
+                    value: "Winter Box Épico",
                   },
                   {
-                    name: "Mr Lucky Admin",
-                    value: "Mr Lucky Admin",
+                    name: "Winter Box Escarcha",
+                    value: "Winter Box Escarcha",
                   },
                 ),
           ),
@@ -3987,7 +3982,7 @@ export const data =
         subcommand
           .setName("info")
           .setDescription(
-            "Mirá la información y las recompensas posibles de los Mr Lucky.",
+            "Mirá la información y las recompensas posibles de las Winter Box.",
           )
           .addStringOption(
             (option) =>
@@ -3999,25 +3994,25 @@ export const data =
                 .setRequired(true)
                 .addChoices(
                   {
-                    name: "Mr Lucky Común",
-                    value: "Mr Lucky Común",
+                    name: "Winter Box Común",
+                    value: "Winter Box Común",
                   },
                   {
-                    name: "Mr Lucky Raro",
-                    value: "Mr Lucky Raro",
+                    name: "Winter Box Raro",
+                    value: "Winter Box Raro",
                   },
                   {
-                    name: "Mr Lucky Épico",
-                    value: "Mr Lucky Épico",
+                    name: "Winter Box Épico",
+                    value: "Winter Box Épico",
                   },
                   {
-                    name: "Mr Lucky Admin",
-                    value: "Mr Lucky Admin",
+                    name: "Winter Box Escarcha",
+                    value: "Winter Box Escarcha",
                   },
                 ),
           ),
     )
-.addSubcommand(
+    .addSubcommand(
       (subcommand) =>
         subcommand
           .setName("robar")
@@ -4043,25 +4038,25 @@ export const data =
                 .setRequired(true)
                 .addChoices(
                   {
-                    name: "Mr Lucky Común",
-                    value: "Mr Lucky Común",
+                    name: "Winter Box Común",
+                    value: "Winter Box Común",
                   },
                   {
-                    name: "Mr Lucky Raro",
-                    value: "Mr Lucky Raro",
+                    name: "Winter Box Raro",
+                    value: "Winter Box Raro",
                   },
                   {
-                    name: "Mr Lucky Épico",
-                    value: "Mr Lucky Épico",
+                    name: "Winter Box Épico",
+                    value: "Winter Box Épico",
                   },
                   {
-                    name: "Mr Lucky Admin",
-                    value: "Mr Lucky Admin",
+                    name: "Winter Box Escarcha",
+                    value: "Winter Box Escarcha",
                   },
                 ),
           ),
     )
-  .addSubcommand(
+    .addSubcommand(
       (subcommand) =>
         subcommand
           .setName("repartir")
@@ -4095,7 +4090,7 @@ export const data =
         subcommand
           .setName("dar")
           .setDescription(
-            "Dale una caja Mr Lucky a un usuario autorizado.",
+            "Dale una caja Winter Box a un usuario autorizado.",
           )
           .addUserOption(
             (option) =>
@@ -4111,25 +4106,25 @@ export const data =
               option
                 .setName("caja")
                 .setDescription(
-                  "Elegí el tipo de Mr Lucky que querés regalar.",
+                  "Elegí el tipo de Winter Box que querés regalar.",
                 )
                 .setRequired(true)
                 .addChoices(
                   {
-                    name: "Mr Lucky Común",
-                    value: "Mr Lucky Común",
+                    name: "Winter Box Común",
+                    value: "Winter Box Común",
                   },
                   {
-                    name: "Mr Lucky Raro",
-                    value: "Mr Lucky Raro",
+                    name: "Winter Box Raro",
+                    value: "Winter Box Raro",
                   },
                   {
-                    name: "Mr Lucky Épico",
-                    value: "Mr Lucky Épico",
+                    name: "Winter Box Épico",
+                    value: "Winter Box Épico",
                   },
                   {
-                    name: "Mr Lucky Admin",
-                    value: "Mr Lucky Admin",
+                    name: "Winter Box Escarcha",
+                    value: "Winter Box Escarcha",
                   },
                 ),
           ),
@@ -4159,7 +4154,7 @@ export async function execute(
   const subcommand =
     interaction.options.getSubcommand();
 
-if (subcommand === "collect") {
+  if (subcommand === "collect") {
     await interaction.deferReply({
       flags:
         MessageFlags.Ephemeral,
@@ -4227,7 +4222,7 @@ if (subcommand === "collect") {
     return;
   }
 
-if (subcommand === "robar") {
+  if (subcommand === "robar") {
     const targetUser = interaction.options.getUser(
       "usuario",
       true,
@@ -4297,11 +4292,17 @@ if (subcommand === "robar") {
 
     return;
   }
-  
+
   if (subcommand === "dar") {
     const targetUser =
       interaction.options.getUser(
         "usuario",
+        true,
+      );
+
+    const cajaNombre =
+      interaction.options.getString(
+        "caja",
         true,
       );
 
@@ -4323,6 +4324,12 @@ if (subcommand === "robar") {
 
     return;
   }
+
+  const cajaNombre =
+    interaction.options.getString(
+      "caja",
+      true,
+    );
 
   await interaction.deferReply({
     flags:
@@ -4406,7 +4413,9 @@ export async function run(
         | "abrir"
         | "info"
         | "dar"
-        | "drop",
+        | "drop"
+        | "robar"
+        | "repartir",
     );
 
   if (
@@ -4414,7 +4423,7 @@ export async function run(
     !isSubcommand
   ) {
     await message.reply(
-"❌ Uso incorrecto. Tenés que usar `-luckybox abrir`, `-luckybox info`, `-luckybox dar`, `-luckybox drop` o `-luckybox robar`.",
+      "❌ Uso incorrecto. Tenés que usar `-luckybox abrir`, `-luckybox info`, `-luckybox dar`, `-luckybox drop`, `-luckybox robar` o `-luckybox repartir`.",
     );
 
     return;
@@ -4427,7 +4436,7 @@ export async function run(
       | "dar"
       | "drop"
       | "robar"
-      | "repartir"; 
+      | "repartir";
 
   const offset = 1;
 
@@ -4446,13 +4455,15 @@ export async function run(
     string,
     string
   > = {
-    comun: "Mr Lucky Común",
-    común: "Mr Lucky Común",
-    raro: "Mr Lucky Raro",
-    epico: "Mr Lucky Épico",
-    épico: "Mr Lucky Épico",
-    admin: "Mr Lucky Admin",
-    "mr lucky admin": "Mr Lucky Admin",
+    comun: "Winter Box Común",
+    "winter box comun": "Winter Box Común",
+    raro: "Winter Box Raro",
+    "winter box raro": "Winter Box Raro",
+    epico: "Winter Box Épico",
+    "winter box epico": "Winter Box Épico",
+    escarcha: "Winter Box Escarcha",
+    admin: "Winter Box Escarcha",
+    "winter box escarcha": "Winter Box Escarcha",
   };
 
   const getCajaNombre =
@@ -4469,66 +4480,66 @@ export async function run(
     };
 
   const opcionesValidas =
-    "común, raro, épico y admin";
+    "común, raro, épico y escarcha";
 
-if (sub === "robar") {
-  const mentionedUser =
-    message.mentions.users.first();
+  if (sub === "robar") {
+    const mentionedUser =
+      message.mentions.users.first();
 
-  if (!mentionedUser) {
-    await message.reply(
-      "❌ Uso correcto: `-luckybox robar @usuario [común|raro|épico|admin]`.",
+    if (!mentionedUser) {
+      await message.reply(
+        "❌ Uso correcto: `-luckybox robar @usuario [común|raro|épico|escarcha]`.",
+      );
+
+      return;
+    }
+
+    const cajaArguments = args
+      .slice(offset)
+      .filter(
+        (arg) =>
+          !/^<@!?\d+>$/.test(arg),
+      )
+      .join(" ")
+      .trim();
+
+    if (!cajaArguments) {
+      await message.reply(
+        "❌ Tenés que indicar qué Winter Box querés robar.",
+      );
+
+      return;
+    }
+
+    const cajaNombre = getCajaNombre(cajaArguments);
+
+    if (!cajaNombre) {
+      await message.reply(
+        `❌ Esa caja no existe. Las opciones válidas son: ${opcionesValidas}.`,
+      );
+
+      return;
+    }
+
+    await handleRobar(
+      (options) =>
+        message.reply(options),
+      message.guild,
+      message.author,
+      mentionedUser,
+      cajaNombre,
     );
 
     return;
   }
 
-  const cajaArguments = args
-    .slice(offset)
-    .filter(
-      (arg) =>
-        !/^<@!?\d+>$/.test(arg),
-    )
-    .join(" ")
-    .trim();
-
-  if (!cajaArguments) {
-    await message.reply(
-      "❌ Tenés que indicar qué Luckybox querés robar.",
-    );
-
-    return;
-  }
-
-  const cajaNombre = getCajaNombre(cajaArguments);
-
-  if (!cajaNombre) {
-    await message.reply(
-      `❌ Esa caja no existe. Las opciones válidas son: ${opcionesValidas}.`,
-    );
-
-    return;
-  }
-
-  await handleRobar(
-    (options) =>
-      message.reply(options),
-    message.guild,
-    message.author,
-    mentionedUser,
-    cajaNombre,
-  );
-
-  return;
-}
-  
   if (sub === "drop") {
-const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(message.author.id);
+    const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(message.author.id);
     const member =
       message.member ??
       (await message.guild.members.fetch(message.author.id).catch(() => null));
 
-   const isEventOrganizer = Boolean(
+    const isEventOrganizer = Boolean(
       member?.roles.cache.has(EVENT_ORGANIZER_ROLE_ID),
     );
 
@@ -4595,7 +4606,7 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(message.author.id);
 
       await consumeOrganizerDrop(message.guild.id, message.author.id);
 
-     await handleLuckyboxDrop(
+      await handleLuckyboxDrop(
         (options) => message.reply(options),
         message.guild,
         message.author,
@@ -4606,7 +4617,7 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(message.author.id);
       return;
     }
 
-    // Si es Sowi (Booster), mantiene su canal exclusivo
+    // Si es Booster, mantiene su canal exclusivo
     if (isBoosterUser) {
       const cajaArguments = args.slice(offset).join(" ").trim();
 
@@ -4687,28 +4698,28 @@ const isBoosterUser = LUCKYBOX_BOOSTER_USER_IDS.includes(message.author.id);
     return;
   }
 
-if (sub === "repartir") {
-  const mentionedUsers = Array.from(message.mentions.users.values());
+  if (sub === "repartir") {
+    const mentionedUsers = Array.from(message.mentions.users.values());
 
-  if (mentionedUsers.length !== 3) {
-    await message.reply(
-      "❌ Uso correcto: `-luckybox repartir @usuario1 @usuario2 @usuario3` (tenés que mencionar exactamente a **3 usuarios**).",
+    if (mentionedUsers.length !== 3) {
+      await message.reply(
+        "❌ Uso correcto: `-luckybox repartir @usuario1 @usuario2 @usuario3` (tenés que mencionar exactamente a **3 usuarios**).",
+      );
+      return;
+    }
+
+    await handleLuckyboxRepartir(
+      (options) => message.reply(options),
+      message.guild,
+      message.author,
+      mentionedUsers[0],
+      mentionedUsers[1],
+      mentionedUsers[2],
     );
+
     return;
   }
 
-  await handleLuckyboxRepartir(
-    (options) => message.reply(options),
-    message.guild,
-    message.author,
-    mentionedUsers[0],
-    mentionedUsers[1],
-    mentionedUsers[2],
-  );
-
-  return;
-}
-  
   if (sub === "dar") {
     const mentionedUser =
       message.mentions.users.first();
