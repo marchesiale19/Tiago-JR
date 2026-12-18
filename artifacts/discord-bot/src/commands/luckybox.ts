@@ -1237,12 +1237,6 @@ export const RARE_LUCKYBOX_REWARDS = [
     probabilidad: "8.0%",
   },
   {
-    texto: `Rol <@&${ROL_QUEBRADO_ID}>`,
-    valor: 0,
-    tipo: "rol_quebrado",
-    probabilidad: "1.0%",
-  },
-  {
     texto: "-150,000 Frijoles",
     valor: -150000,
     tipo: "negativo",
@@ -1351,12 +1345,6 @@ export const ADMIN_LUCKYBOX_REWARDS = [
     probabilidad: "0.2%",
   },
   {
-    texto: `Rol <@&${ROL_OMG_BRO_ID}>`,
-    valor: 0,
-    tipo: "rol_omg_bro",
-    probabilidad: "5.0%",
-  },
-  {
     texto: `Rol <@&${ROL_ESCLAVO_SADY_ID}>`,
     valor: 0,
     tipo: "rol_esclavo_sady",
@@ -1400,7 +1388,7 @@ export function pickReward(
   if (nombreLower.includes("admin")) {
     rewards = ADMIN_LUCKYBOX_REWARDS;
     probabilities = [
-      25.0, 20.0, 15.0, 10.0, 5.0, 3.0, 1.8, 0.2, 5.0, 4.0, 3.0, 2.0, 1.0, 5.0,
+      25.0, 20.0, 15.0, 10.0, 5.0, 3.0, 1.8, 0.2, 4.0, 3.0, 2.0, 1.0, 5.0,
     ];
   } else if (
     nombreLower.includes("épico") ||
@@ -1410,7 +1398,7 @@ export function pickReward(
     probabilities = [22.0, 12.0, 5.0, 0.8, 0.2, 35.0, 25.0];
   } else if (nombreLower.includes("raro")) {
     rewards = RARE_LUCKYBOX_REWARDS;
-    probabilities = [25.0, 12.0, 8.0, 1.0, 34.0, 20.0];
+probabilities = [25.0, 12.0, 8.0, 34.0, 20.0];
   } else {
     rewards = COMMON_LUCKYBOX_REWARDS;
     probabilities = [25.0, 20.0, 15.0, 8.0, 3.0, 20.0, 9.0];
