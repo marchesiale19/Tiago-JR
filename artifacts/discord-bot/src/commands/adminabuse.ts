@@ -29,6 +29,8 @@ import {
 
 const CASINO_ANNOUNCEMENTS_CHANNEL_ID = "1543114382689574932";
 const DROP_INTERVAL_MS = 10_000;
+const MAX_DROPS_PER_SESSION = 10;
+const ABUSE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 const ADMIN_ABUSE_AUTHORIZED_ROLES = new Set<string>([
   "1451383215603585140", // Owner
@@ -43,13 +45,14 @@ const ADMIN_ABUSE_AUTHORIZED_ROLES = new Set<string>([
   "1522807097920720967", // Manager
 ]);
 
+// Sin "Mr Lucky Admin" por el buff de luckys
 const ABUSE_BOXES = [
   "Mr Lucky Común",
   "Mr Lucky Raro",
   "Mr Lucky Épico",
-  "Mr Lucky Admin",
 ] as const;
 
+// Se mantienen las bombas admin
 const ABUSE_BOMBS = [
   "comun",
   "raro",
@@ -66,14 +69,24 @@ interface ActiveAdminAbuseSession {
   channelId: string;
   startedBy: string;
   startedAt: number;
+  dropsSent: number;
+  stopping: boolean;
   timer: ReturnType<typeof setInterval>;
   tickRunning: boolean;
 }
 
 const activeSessions = new Map<string, ActiveAdminAbuseSession>();
+const lastAbuseStartedAtByGuild = new Map<string, number>();
 
 export function isAdminAbuseActive(guildId: string): boolean {
   return activeSessions.has(guildId);
+}
+
+export function getAdminAbuseCooldownRemainingMs(guildId: string): number {
+  const lastStarted = lastAbuseStartedAtByGuild.get(guildId);
+  if (!lastStarted) return 0;
+  const remaining = lastStarted + ABUSE_COOLDOWN_MS - Date.now();
+  return remaining > 0 ? remaining : 0;
 }
 
 /* ========================================================================== */
@@ -101,6 +114,19 @@ function pickRandom<T>(items: readonly T[]): T {
   return items[idx]!;
 }
 
+function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(1, Math.ceil(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours}h`);
+  if (minutes > 0) parts.push(`${minutes}m`);
+  if (hours === 0 && seconds > 0) parts.push(`${seconds}s`);
+  return parts.join(" ");
+}
+
 async function fetchCasinoChannel(
   guild: Guild,
 ): Promise<TextChannel | null> {
@@ -115,11 +141,46 @@ async function fetchCasinoChannel(
   return channel as TextChannel;
 }
 
+async function finishSession(
+  guild: Guild,
+  session: ActiveAdminAbuseSession,
+  reason: "manual" | "limit",
+  actorId?: string,
+): Promise<void> {
+  if (session.stopping) return;
+  session.stopping = true;
+
+  clearInterval(session.timer);
+  activeSessions.delete(guild.id);
+
+  const channel = await fetchCasinoChannel(guild);
+  if (channel) {
+    const endEmbed = new EmbedBuilder()
+      .setColor(0x5865f2)
+      .setTitle("🛑 ¡ADMIN ABUSE FINALIZADO!")
+      .setDescription(
+        reason === "limit"
+          ? `Se completaron los **${MAX_DROPS_PER_SESSION} drops** del evento. ¡Gracias por participar!`
+          : `El evento especial ha terminado por orden de <@${actorId ?? session.startedBy}> (${session.dropsSent}/${MAX_DROPS_PER_SESSION} drops). ¡Gracias por participar!`,
+      )
+      .setTimestamp();
+
+    await channel.send({
+      embeds: [endEmbed],
+      allowedMentions: { parse: [] },
+    });
+  }
+}
+
 async function spawnRandomAbuseDrop(
   guild: Guild,
   channel: TextChannel,
-  moderatorId: string,
+  session: ActiveAdminAbuseSession,
 ): Promise<void> {
+  if (session.stopping || session.dropsSent >= MAX_DROPS_PER_SESSION) {
+    return;
+  }
+
   const spawnBox = Math.random() < 0.5;
   const dropId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
@@ -147,36 +208,55 @@ async function spawnRandomAbuseDrop(
       claimed: false,
     });
 
+    session.dropsSent += 1;
+
     logger.info(
-      { guildId: guild.id, moderatorId, cajaNombre, dropId },
+      {
+        guildId: guild.id,
+        moderatorId: session.startedBy,
+        cajaNombre,
+        dropId,
+        dropsSent: session.dropsSent,
+      },
       "Admin Abuse: Luckybox soltada.",
     );
-    return;
+  } else {
+    const bombType = pickRandom(ABUSE_BOMBS);
+    const embed = createBombDropEmbed(bombType);
+    const row = createBombDropButton(dropId);
+
+    const dropMessage = await channel.send({
+      embeds: [embed],
+      components: [row],
+      allowedMentions: { parse: [] },
+    });
+
+    activeBombDrops.set(dropId, {
+      dropId,
+      guildId: guild.id,
+      channelId: dropMessage.channelId,
+      messageId: dropMessage.id,
+      bombType,
+      claimed: false,
+    });
+
+    session.dropsSent += 1;
+
+    logger.info(
+      {
+        guildId: guild.id,
+        moderatorId: session.startedBy,
+        bombType,
+        dropId,
+        dropsSent: session.dropsSent,
+      },
+      "Admin Abuse: Bomba soltada.",
+    );
   }
 
-  const bombType = pickRandom(ABUSE_BOMBS);
-  const embed = createBombDropEmbed(bombType);
-  const row = createBombDropButton(dropId);
-
-  const dropMessage = await channel.send({
-    embeds: [embed],
-    components: [row],
-    allowedMentions: { parse: [] },
-  });
-
-  activeBombDrops.set(dropId, {
-    dropId,
-    guildId: guild.id,
-    channelId: dropMessage.channelId,
-    messageId: dropMessage.id,
-    bombType,
-    claimed: false,
-  });
-
-  logger.info(
-    { guildId: guild.id, moderatorId, bombType, dropId },
-    "Admin Abuse: Bomba soltada.",
-  );
+  if (session.dropsSent >= MAX_DROPS_PER_SESSION) {
+    await finishSession(guild, session, "limit");
+  }
 }
 
 /* ========================================================================== */
@@ -207,6 +287,16 @@ async function startAdminAbuse(
     return;
   }
 
+  const remainingMs = getAdminAbuseCooldownRemainingMs(guild.id);
+  if (remainingMs > 0) {
+    await replyFn({
+      content:
+        `⏳ El **Admin Abuse** está en cooldown global de 24 horas para todo el servidor. Volvé a intentarlo en **${formatDuration(remainingMs)}**.`,
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
   const channel = await fetchCasinoChannel(guild);
   if (!channel) {
     await replyFn({
@@ -216,61 +306,73 @@ async function startAdminAbuse(
     return;
   }
 
+  // Se consume el cooldown global de 24h al iniciar
+  lastAbuseStartedAtByGuild.set(guild.id, Date.now());
+
   const startEmbed = new EmbedBuilder()
     .setColor(0xff4500)
     .setTitle("🔥 ¡ADMIN ABUSE ACTIVADO!")
     .setDescription(
-      "La hora del poder a comenzado! Preparate para reclamar las cajas lo mas rapido que puedas\n\n" +
-        "Ojo: cuidado con las bombas",
+      "La hora del poder ha comenzado. Preparate para reclamar las cajas lo más rápido que puedas.\n\n" +
+        "Ojo: cuidado con las bombas (incluye bombas Admin; sin luckys Admin).",
     )
     .addFields(
       {
         name: "⏱️ Frecuencia",
-        value: "Cajas y bombas de rarezas al azar cada **10 segundos**",
+        value: "Cada **10 segundos**",
         inline: true,
       },
       {
-        name: "🔓 Cooldowns",
-        value: "Desactivados durante el evento",
+        name: "📦 Tope",
+        value: `**${MAX_DROPS_PER_SESSION} drops** por evento`,
+        inline: true,
+      },
+      {
+        name: "⏳ Cooldown",
+        value: "**24 horas** (global)",
         inline: true,
       },
     )
     .setFooter({ text: `Iniciado por ${moderator.username}` })
     .setTimestamp();
 
- await channel.send({
-  content: "<@&1543094224403308639>",
-  embeds: [startEmbed],
-  allowedMentions: { roles: ["1543094224403308639"] },
-});
+  await channel.send({
+    content: "<@&1543094224403308639>",
+    embeds: [startEmbed],
+    allowedMentions: { roles: ["1543094224403308639"] },
+  });
 
   const session: ActiveAdminAbuseSession = {
     guildId: guild.id,
     channelId: channel.id,
     startedBy: moderator.id,
     startedAt: Date.now(),
+    dropsSent: 0,
+    stopping: false,
     tickRunning: false,
-    timer: setInterval(() => {
-      if (session.tickRunning) return;
-      session.tickRunning = true;
-
-      spawnRandomAbuseDrop(guild, channel, moderator.id)
-        .catch((err) => {
-          logger.error(
-            { err, guildId: guild.id },
-            "Error soltando drop en Admin Abuse.",
-          );
-        })
-        .finally(() => {
-          session.tickRunning = false;
-        });
-    }, DROP_INTERVAL_MS),
+    timer: null as unknown as ReturnType<typeof setInterval>,
   };
+
+  session.timer = setInterval(() => {
+    if (session.tickRunning || session.stopping) return;
+    session.tickRunning = true;
+
+    spawnRandomAbuseDrop(guild, channel, session)
+      .catch((err) => {
+        logger.error(
+          { err, guildId: guild.id },
+          "Error soltando drop en Admin Abuse.",
+        );
+      })
+      .finally(() => {
+        session.tickRunning = false;
+      });
+  }, DROP_INTERVAL_MS);
 
   activeSessions.set(guild.id, session);
 
   await replyFn({
-    content: `✅ **Admin Abuse iniciado** en <#${CASINO_ANNOUNCEMENTS_CHANNEL_ID}>. Lanzará cajas y bombas cada **10 segundos** hasta que uses \`-admin abuse finalizar\`.`,
+    content: `✅ **Admin Abuse iniciado** en <#${CASINO_ANNOUNCEMENTS_CHANNEL_ID}>: soltará **${MAX_DROPS_PER_SESSION} drops** cada **10 segundos** (sin luckys Admin) y activó el cooldown global de **24 horas**.`,
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -299,27 +401,10 @@ async function stopAdminAbuse(
     return;
   }
 
-  clearInterval(session.timer);
-  activeSessions.delete(guild.id);
-
-  const channel = await fetchCasinoChannel(guild);
-  if (channel) {
-    const endEmbed = new EmbedBuilder()
-      .setColor(0x5865f2)
-      .setTitle("🛑 ¡ADMIN ABUSE FINALIZADO!")
-      .setDescription(
-        `El evento especial ha terminado por orden de <@${moderator.id}>. ¡Gracias por participar!`,
-      )
-      .setTimestamp();
-
-    await channel.send({
-      embeds: [endEmbed],
-      allowedMentions: { parse: [] },
-    });
-  }
+  await finishSession(guild, session, "manual", moderator.id);
 
   await replyFn({
-    content: "✅ **Admin Abuse finalizado.** Se detuvieron los drops cada 10 segundos.",
+    content: "✅ **Admin Abuse finalizado.** Se detuvieron los drops restantes.",
     flags: MessageFlags.Ephemeral,
   });
 }
@@ -338,7 +423,7 @@ export const data = new SlashCommandBuilder()
       .addSubcommand((sub) =>
         sub
           .setName("empezar")
-          .setDescription("Inicia el Admin Abuse cada 10 segundos en anuncios del casino."),
+          .setDescription("Inicia el Admin Abuse (10 drops, cooldown global 24h)."),
       )
       .addSubcommand((sub) =>
         sub
