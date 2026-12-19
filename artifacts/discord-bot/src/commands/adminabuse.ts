@@ -54,11 +54,23 @@ const ABUSE_BOXES = [
 
 // Se mantienen las bombas admin
 const ABUSE_BOMBS = [
-  "comun",
-  "raro",
-  "epico",
-  "admin",
-] as const satisfies readonly BombType[];
+  { type: "comun", weight: 30 },
+  { type: "raro", weight: 30 },
+  { type: "epico", weight: 30 },
+  { type: "admin", weight: 10 },
+] as const satisfies readonly { type: BombType; weight: number }[];
+
+function pickWeightedBomb(): BombType {
+  const totalWeight = ABUSE_BOMBS.reduce((sum, item) => sum + item.weight, 0);
+  let roll = Math.random() * totalWeight;
+
+  for (const item of ABUSE_BOMBS) {
+    roll -= item.weight;
+    if (roll < 0) return item.type;
+  }
+
+  return "comun";
+}
 
 /* ========================================================================== */
 /*                           ESTADO EN MEMORIA                                */
@@ -153,6 +165,11 @@ async function finishSession(
   clearInterval(session.timer);
   activeSessions.delete(guild.id);
 
+  // Solo se aplica el cooldown global de 24h si se completaron todos los drops
+  if (reason === "limit") {
+    lastAbuseStartedAtByGuild.set(guild.id, Date.now());
+  }
+
   const channel = await fetchCasinoChannel(guild);
   if (channel) {
     const endEmbed = new EmbedBuilder()
@@ -160,8 +177,8 @@ async function finishSession(
       .setTitle("🛑 ¡ADMIN ABUSE FINALIZADO!")
       .setDescription(
         reason === "limit"
-          ? `Se completaron los **${MAX_DROPS_PER_SESSION} drops** del evento. ¡Gracias por participar!`
-          : `El evento especial ha terminado por orden de <@${actorId ?? session.startedBy}> (${session.dropsSent}/${MAX_DROPS_PER_SESSION} drops). ¡Gracias por participar!`,
+          ? `Se completaron los **${MAX_DROPS_PER_SESSION} drops** del evento. Cooldown de 24h activado. ¡Gracias por participar!`
+          : `El evento especial ha terminado por orden de <@${actorId ?? session.startedBy}> (${session.dropsSent}/${MAX_DROPS_PER_SESSION} drops). No se aplicó cooldown de 24h.`,
       )
       .setTimestamp();
 
@@ -221,7 +238,7 @@ async function spawnRandomAbuseDrop(
       "Admin Abuse: Luckybox soltada.",
     );
   } else {
-    const bombType = pickRandom(ABUSE_BOMBS);
+const bombType = pickWeightedBomb();
     const embed = createBombDropEmbed(bombType);
     const row = createBombDropButton(dropId);
 
@@ -306,9 +323,6 @@ async function startAdminAbuse(
     return;
   }
 
-  // Se consume el cooldown global de 24h al iniciar
-  lastAbuseStartedAtByGuild.set(guild.id, Date.now());
-
   const startEmbed = new EmbedBuilder()
     .setColor(0xff4500)
     .setTitle("🔥 ¡ADMIN ABUSE ACTIVADO!")
@@ -372,7 +386,7 @@ async function startAdminAbuse(
   activeSessions.set(guild.id, session);
 
   await replyFn({
-    content: `✅ **Admin Abuse iniciado** en <#${CASINO_ANNOUNCEMENTS_CHANNEL_ID}>: soltará **${MAX_DROPS_PER_SESSION} drops** cada **10 segundos** (sin luckys Admin) y activó el cooldown global de **24 horas**.`,
+    content: `✅ **Admin Abuse iniciado** en <#${CASINO_ANNOUNCEMENTS_CHANNEL_ID}>: soltará **${MAX_DROPS_PER_SESSION} drops** cada **10 segundos** (sin luckys Admin). El cooldown global de **24 horas** se activa solo si se completan los ${MAX_DROPS_PER_SESSION} drops.`,
     flags: MessageFlags.Ephemeral,
   });
 }
