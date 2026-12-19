@@ -45,14 +45,14 @@ const ADMIN_ABUSE_AUTHORIZED_ROLES = new Set<string>([
   "1522807097920720967", // Manager
 ]);
 
-// Sin "Mr Lucky Admin" por el buff de luckys
+// Actualizado a Winter Box (sin Escarcha/Admin por el buff de luckys)
 const ABUSE_BOXES = [
-  "Mr Lucky Común",
-  "Mr Lucky Raro",
-  "Mr Lucky Épico",
+  "Winter Box Común",
+  "Winter Box Raro",
+  "Winter Box Épico",
 ] as const;
 
-// Se mantienen las bombas admin
+// Bombas: la única con menor probabilidad es "admin"
 const ABUSE_BOMBS = [
   { type: "comun", weight: 30 },
   { type: "raro", weight: 30 },
@@ -204,7 +204,14 @@ async function spawnRandomAbuseDrop(
   if (spawnBox) {
     const cajaNombre = pickRandom(ABUSE_BOXES);
     const itemId = getLuckyboxItemId(cajaNombre);
-    if (!itemId) return;
+
+    if (!itemId) {
+      logger.warn(
+        { guildId: guild.id, cajaNombre, dropsSent: session.dropsSent },
+        "Admin Abuse: itemId no encontrado para la luckybox; se omite el drop.",
+      );
+      return;
+    }
 
     const embed = createLuckyboxDropEmbed(cajaNombre);
     const row = createLuckyboxDropButton(dropId);
@@ -238,7 +245,7 @@ async function spawnRandomAbuseDrop(
       "Admin Abuse: Luckybox soltada.",
     );
   } else {
-const bombType = pickWeightedBomb();
+    const bombType = pickWeightedBomb();
     const embed = createBombDropEmbed(bombType);
     const row = createBombDropButton(dropId);
 
