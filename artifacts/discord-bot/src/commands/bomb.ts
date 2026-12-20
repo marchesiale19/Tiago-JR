@@ -84,6 +84,7 @@ const BOMB_DROP_AUTHORIZED_ROLES: readonly string[] = [
 /*                   CONFIGURACIÓN BOMB REPARTIR (JEFE)                       */
 /* ========================================================================== */
 
+const BOMB_SAFE_ROLE_ID = "1461499864457412865";
 const BOMB_BOSS_ROLE_ID = "1568863822016684074";
 const BOMB_CASINO_ANNOUNCE_CHANNEL_ID = "1543114382689574932";
 const BOMB_CASINO_PARTICIPANT_ROLE_ID = "1543094224403308639";
@@ -156,6 +157,7 @@ interface BombConfig {
   readonly name: string;
   readonly color: number;
   readonly chance: number;
+  readonly safeRoleRemoveChance: number;
   readonly minAmount: number;
   readonly maxAmount: number;
   readonly step: number;
@@ -163,15 +165,12 @@ interface BombConfig {
   readonly rewards: readonly BombReward[];
 }
 
-/* ========================================================================== */
-/*                       CONFIGURACIÓN DE PETARDOS / BOMBAS                   */
-/* ========================================================================== */
-
 const BOMB_CONFIG: Record<BombType, BombConfig> = {
   comun: {
     name: "Petardo Común",
     color: 0x808080,
     chance: 65,
+    safeRoleRemoveChance: 0.05,
     minAmount: 45_000,
     maxAmount: 100_000,
     step: 100,
@@ -181,11 +180,11 @@ const BOMB_CONFIG: Record<BombType, BombConfig> = {
       { amount: -100_000, chance: 0 },
     ],
   },
-
   raro: {
     name: "Petardo Raro",
     color: 0x3498db,
     chance: 25,
+    safeRoleRemoveChance: 0.15,
     minAmount: 350_000,
     maxAmount: 550_000,
     step: 500,
@@ -195,11 +194,11 @@ const BOMB_CONFIG: Record<BombType, BombConfig> = {
       { amount: -550_000, chance: 8 },
     ],
   },
-
   epico: {
     name: "Petardo Épico",
     color: 0x9b59b6,
     chance: 9,
+    safeRoleRemoveChance: 0.35,
     minAmount: 1_200_000,
     maxAmount: 2_500_000,
     step: 1_000,
@@ -209,11 +208,11 @@ const BOMB_CONFIG: Record<BombType, BombConfig> = {
       { amount: -2_500_000, chance: 1 },
     ],
   },
-
   admin: {
     name: "Explosión Legendaria",
     color: 0xff0000,
     chance: 1,
+    safeRoleRemoveChance: 0.65,
     minAmount: 1_200_000,
     maxAmount: 3_000_000,
     step: 1_000,
@@ -778,6 +777,39 @@ export function pickBombReward(bombType: BombType): number {
   return -penalty;
 }
 
+async function tryRemoveSafeRole(
+  guild: Guild,
+  user: User,
+  bombType: BombType,
+  reasonLabel: string,
+): Promise<{ removed: boolean; chancePercent: number }> {
+  const config = BOMB_CONFIG[bombType];
+  const chancePercent = Math.round(config.safeRoleRemoveChance * 100);
+
+  if (config.safeRoleRemoveChance <= 0 || Math.random() >= config.safeRoleRemoveChance) {
+    return { removed: false, chancePercent };
+  }
+
+  const member = await guild.members.fetch(user.id).catch(() => null);
+  if (!member || !member.roles.cache.has(BOMB_SAFE_ROLE_ID)) {
+    return { removed: false, chancePercent };
+  }
+
+  try {
+    await member.roles.remove(
+      BOMB_SAFE_ROLE_ID,
+      `${reasonLabel} (${chancePercent}% de probabilidad)`,
+    );
+    return { removed: true, chancePercent };
+  } catch (err) {
+    logger.warn(
+      { err, guildId: guild.id, userId: user.id, bombType, roleId: BOMB_SAFE_ROLE_ID },
+      "No se pudo quitar el rol seguro por bomba.",
+    );
+    return { removed: false, chancePercent };
+  }
+}
+
 /* ========================================================================== */
 /*                         PERMISOS                                           */
 /* ========================================================================== */
@@ -838,10 +870,16 @@ function createBombInfoEmbed(
         limitDescription,
       ].join("\n"),
     )
-    .addFields({
-      name: "⚠️ Rango de castigo",
-      value: `💸 **-${formatMoney(config.minAmount)} – -${formatMoney(config.maxAmount)} ${BOMB_COIN_EMOJI}** (ponderada)`,
-    })
+    .addFields(
+      {
+        name: "⚠️ Rango de castigo",
+        value: `💸 **-${formatMoney(config.minAmount)} – -${formatMoney(config.maxAmount)} ${BOMB_COIN_EMOJI}** (ponderada)`,
+      },
+      {
+        name: "🛡️ Rol seguro",
+        value: `Probabilidad de quitar <@&${BOMB_SAFE_ROLE_ID}>: **${Math.round(config.safeRoleRemoveChance * 100)}%**`,
+      },
+    )
     .setFooter({
       text: "Sistema de Bombas • Informaciones Oficiales",
     })
@@ -1018,10 +1056,11 @@ function createBombActivatedEmbed(
   bombType: BombType,
   user: User,
   amount: number,
+  safeRoleRemoved: boolean,
 ): EmbedBuilder {
   const config = BOMB_CONFIG[bombType];
 
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(0xff0000)
     .setTitle(`💥 ${BOMB_EMOJI} ¡Bomba activada!`)
     .setDescription(
@@ -1053,6 +1092,16 @@ function createBombActivatedEmbed(
       text: "Sistema de Bomba • Drop finalizado",
     })
     .setTimestamp();
+
+  if (safeRoleRemoved) {
+    embed.addFields({
+      name: "🛡️ Rol seguro destruido",
+      value: `Se le quitó <@&${BOMB_SAFE_ROLE_ID}> a <@${user.id}>.`,
+      inline: false,
+    });
+  }
+
+  return embed;
 }
 
 /* ========================================================================== */
@@ -1145,6 +1194,7 @@ async function handleBombRepartir(
       user: User;
       bombType: BombType;
       penalty: number;
+      safeRoleRemoved: boolean;
     }> = [];
 
     for (let i = 0; i < targetUsers.length; i++) {
@@ -1161,10 +1211,18 @@ async function handleBombRepartir(
         `Bomb Repartir - ${BOMB_CONFIG[bombType].name}`,
       );
 
+      const safeRoleResult = await tryRemoveSafeRole(
+        guild,
+        victim,
+        bombType,
+        `Bomb Repartir - ${BOMB_CONFIG[bombType].name}`,
+      );
+
       appliedResults.push({
         user: victim,
         bombType,
         penalty,
+        safeRoleRemoved: safeRoleResult.removed,
       });
     }
 
@@ -1197,7 +1255,10 @@ async function handleBombRepartir(
           value:
             `<@${res.user.id}>\n` +
             `💣 **Bomba:** \`${BOMB_CONFIG[res.bombType].name}\`\n` +
-            `💸 **Descuento:** **-${formatMoney(Math.abs(res.penalty))} ${BOMB_COIN_EMOJI}**`,
+`💸 **Descuento:** **-${formatMoney(Math.abs(res.penalty))} ${BOMB_COIN_EMOJI}**` +
+            (res.safeRoleRemoved
+              ? `\n🛡️ **Rol quitado:** <@&${BOMB_SAFE_ROLE_ID}>`
+              : ""),
           inline: false,
         })),
       )
@@ -1400,6 +1461,15 @@ async function processBombClaim(
       `Bomb Drop - ${BOMB_CONFIG[drop.bombType].name}`,
     );
 
+const safeRoleResult = interaction.guild
+      ? await tryRemoveSafeRole(
+          interaction.guild,
+          interaction.user,
+          drop.bombType,
+          `Bomb Drop - ${BOMB_CONFIG[drop.bombType].name}`,
+        )
+      : { removed: false, chancePercent: 0 };
+    
     logger.info(
       {
         guildId: interaction.guildId,
@@ -1417,6 +1487,7 @@ async function processBombClaim(
       drop.bombType,
       interaction.user,
       amount,
+      safeRoleResult.removed,
     );
 
     const disabledRow = createBombDropButton(
@@ -1433,9 +1504,11 @@ async function processBombClaim(
       interaction.channel &&
       "send" in interaction.channel
     ) {
-      await interaction.channel.send(
-        getRandomTaunt(interaction.user),
-      );
+      const taunt = getRandomTaunt(interaction.user);
+      const roleLine = safeRoleResult.removed
+        ? `\n🛡️ Encima perdió el rol <@&${BOMB_SAFE_ROLE_ID}>.`
+        : "";
+      await interaction.channel.send(`${taunt}${roleLine}`);
     }
   } catch (err) {
     drop.claimed = false;
