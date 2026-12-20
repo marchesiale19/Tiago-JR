@@ -1158,6 +1158,7 @@ const LUCKYBOX_BOOSTER_CHANNEL_ID =
 const LUCKYBOX_BOOSTER_ROLE_ID =
   "1453071091340808466";
 
+const ROL_SEGURO_ID = "1461499864457412865";
 const ROLE_MAP: Record<string, string> = {
   rol_loteria: ROL_LOTERIA_ID,
   rol_seguro: ROL_SEGURO_ID,
