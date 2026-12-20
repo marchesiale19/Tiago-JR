@@ -1,18 +1,18 @@
+
 import {
   ChatInputCommandInteraction,
   EmbedBuilder,
   Message,
+  MessageFlags,
   SlashCommandBuilder,
+  Guild,
 } from "discord.js";
-import pkg from "unb-api";
-const { Client: UnbClient } = pkg;
-import { logger } from "../lib/logger";
 
-const UNBELIEVABOAT_API_KEY = process.env["UNBELIEVABOAT_API_KEY"];
-if (!UNBELIEVABOAT_API_KEY) {
-  throw new Error("❌ Falta la variable de entorno UNBELIEVABOAT_API_KEY.");
-}
-const unb = new UnbClient(UNBELIEVABOAT_API_KEY);
+import { logger } from "../lib/logger";
+import {
+  collectGuildUserIds,
+  resetCasino,
+} from "../lib/resetUtils";
 
 const ROLES_ADMIN_AUTORIZADOS = [
   "1451383215603585140", // Owner
@@ -25,101 +25,195 @@ const ROLES_ADMIN_AUTORIZADOS = [
   "1522807097920720967", // Manager
 ];
 
-async function ejecutarResetCasino(guildId: string): Promise<{ success: boolean; count: number; error?: string }> {
-  try {
-    const leaderboardData = await unb.getGuildLeaderboard(guildId, { limit: 100 });
-    const users = Array.isArray(leaderboardData) ? leaderboardData : (leaderboardData as any)?.users ?? [];
+function tienePermiso(member: {
+  roles: { cache: { some: (callback: (role: { id: string }) => boolean) => boolean } };
+}): boolean {
+  return member.roles.cache.some((role) =>
+    ROLES_ADMIN_AUTORIZADOS.includes(role.id),
+  );
+}
 
-    if (!users || users.length === 0) {
-      return { success: false, count: 0, error: "No se encontraron usuarios en el leaderboard del casino para resetear." };
-    }
+async function ejecutar(
+  guild: Guild,
+  actorId: string,
+) {
+  const userIds = await collectGuildUserIds(guild);
 
-    let count = 0;
-    for (const userData of users) {
-      const userId = userData?.user_id ?? userData?.id;
-      if (!userId) continue;
+  logger.info(
+    {
+      guildId: guild.id,
+      actorId,
+      usersFound: userIds.length,
+    },
+    "Starting complete casino reset.",
+  );
 
-      try {
-        await unb.setUserBalance(guildId, userId, { cash: 0, bank: 0 });
-        count++;
-      } catch (userErr) {
-        logger.warn({ userErr, userId }, "No se pudo resetear el balance de un usuario específico en el casino.");
-      }
-    }
+  return resetCasino(guild, userIds);
+}
 
-    return { success: true, count };
-  } catch (err: any) {
-    logger.error({ err, guildId }, "Error crítico al ejecutar el reset del casino.");
-    return { success: false, count: 0, error: err?.message || "Error desconocido" };
+function crearEmbed(
+  resultado: Awaited<ReturnType<typeof ejecutar>>,
+  actorId: string,
+): EmbedBuilder {
+  const embed = new EmbedBuilder()
+    .setColor(resultado.success ? 0x2ecc71 : 0xe74c3c)
+    .setTitle(
+      resultado.success
+        ? "💰 Reset del casino completado"
+        : "⚠️ Reset del casino incompleto",
+    )
+    .setDescription(
+      resultado.success
+        ? `El saldo de todas las cuentas encontradas fue establecido en cero por <@${actorId}>.`
+        : `El proceso terminó, pero hubo ${resultado.failed} cuenta(s) que no pudieron verificarse correctamente. No se considera un reset completo.`,
+    )
+    .addFields(
+      {
+        name: "🔎 Usuarios escaneados",
+        value: `\`${resultado.scanned}\``,
+        inline: true,
+      },
+      {
+        name: "✅ Cuentas reiniciadas",
+        value: `\`${resultado.reset}\``,
+        inline: true,
+      },
+      {
+        name: "💸 Usuarios con saldo anterior",
+        value: `\`${resultado.affected}\``,
+        inline: true,
+      },
+      {
+        name: "❌ Errores",
+        value: `\`${resultado.failed}\``,
+        inline: true,
+      },
+    )
+    .setFooter({
+      text: "Tiago-JR • Gestión de economía",
+    })
+    .setTimestamp();
+
+  if (resultado.errors.length > 0) {
+    embed.addFields({
+      name: "⚠️ Detalles de los errores",
+      value: resultado.errors
+        .map((error) => `• ${error}`)
+        .join("\n")
+        .slice(0, 1024),
+    });
   }
+
+  return embed;
 }
 
 export const data = new SlashCommandBuilder()
   .setName("resetcasino")
-  .setDescription("⚠️ [ADMIN] Resetea y deja en 0 el balance del casino de todos los usuarios.");
+  .setDescription(
+    "⚠️ [ADMIN] Reinicia el efectivo y banco de todas las cuentas.",
+  );
 
-export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
-  if (!interaction.guildId || !interaction.guild) {
-    await interaction.reply({ content: "❌ Este comando solo se puede usar en servidores.", ephemeral: true });
+export async function execute(
+  interaction: ChatInputCommandInteraction,
+): Promise<void> {
+  if (!interaction.guild) {
+    await interaction.reply({
+      content: "❌ Este comando solo se puede usar en servidores.",
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 
-  const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
-  const tienePermiso = member?.roles.cache.some((role) => ROLES_ADMIN_AUTORIZADOS.includes(role.id));
+  const member = await interaction.guild.members
+    .fetch(interaction.user.id)
+    .catch(() => null);
 
-  if (!tienePermiso) {
-    await interaction.reply({ content: "❌ No tenés permisos para usar este comando destructivo.", ephemeral: true });
+  if (!member || !tienePermiso(member)) {
+    await interaction.reply({
+      content: "❌ No tenés permisos para usar este comando destructivo.",
+      flags: MessageFlags.Ephemeral,
+    });
     return;
   }
 
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply({
+    flags: MessageFlags.Ephemeral,
+  });
 
-  const resultado = await ejecutarResetCasino(interaction.guildId);
+  try {
+    const resultado = await ejecutar(
+      interaction.guild,
+      interaction.user.id,
+    );
 
-  if (!resultado.success) {
-    await interaction.editReply(`❌ Ocurrió un error al resetear el casino: \`${resultado.error}\``);
-    return;
+    await interaction.editReply({
+      embeds: [
+        crearEmbed(resultado, interaction.user.id),
+      ],
+    });
+  } catch (error) {
+    logger.error(
+      { error, guildId: interaction.guild.id },
+      "Critical casino reset error.",
+    );
+
+    await interaction.editReply({
+      content:
+        "❌ No se pudo completar el escaneo del servidor. El reset fue cancelado para evitar informar resultados incompletos.",
+      embeds: [],
+    });
   }
-
-  const embed = new EmbedBuilder()
-    .setColor(0xED4245)
-    .setTitle("⚠️ Casino Reseteado")
-    .setDescription(`El casino ha sido reiniciado por <@${interaction.user.id}>.`)
-    .addFields({ name: "📊 Usuarios afectados", value: `\`${resultado.count}\``, inline: true })
-    .setTimestamp();
-
-  await interaction.editReply({ embeds: [embed] });
 }
 
-export async function run(message: Message, _args: string[]): Promise<void> {
-  if (!message.guildId || !message.guild) {
-    await message.reply("❌ Este comando solo se puede usar en servidores.");
+export async function run(
+  message: Message,
+  _args: string[],
+): Promise<void> {
+  if (!message.guild) {
+    await message.reply(
+      "❌ Este comando solo se puede usar en servidores.",
+    );
     return;
   }
 
-  const member = await message.guild.members.fetch(message.author.id).catch(() => null);
-  const tienePermiso = member?.roles.cache.some((role) => ROLES_ADMIN_AUTORIZADOS.includes(role.id));
+  const member = await message.guild.members
+    .fetch(message.author.id)
+    .catch(() => null);
 
-  if (!tienePermiso) {
-    await message.reply("❌ No tenés permisos para usar este comando destructivo.");
+  if (!member || !tienePermiso(member)) {
+    await message.reply(
+      "❌ No tenés permisos para usar este comando destructivo.",
+    );
     return;
   }
 
-  const processingMsg = await message.reply("⏳ Procesando reseteo del casino para todos los usuarios... Por favor espera.");
+  const processing = await message.reply(
+    "⏳ **Reset del casino iniciado.**\n" +
+    "Estoy recopilando las cuentas del servidor, recorriendo el leaderboard y verificando los balances. No interrumpas el proceso.",
+  );
 
-  const resultado = await ejecutarResetCasino(message.guildId);
+  try {
+    const resultado = await ejecutar(
+      message.guild,
+      message.author.id,
+    );
 
-  if (!resultado.success) {
-    await processingMsg.edit(`❌ Ocurrió un error al resetear el casino: \`${resultado.error}\``);
-    return;
+    await processing.edit({
+      content: null,
+      embeds: [
+        crearEmbed(resultado, message.author.id),
+      ],
+    });
+  } catch (error) {
+    logger.error(
+      { error, guildId: message.guild.id },
+      "Critical casino reset error.",
+    );
+
+    await processing.edit({
+      content:
+        "❌ No se pudo completar el escaneo del servidor. El reset fue cancelado para evitar informar resultados incompletos.",
+      embeds: [],
+    });
   }
-
-  const embed = new EmbedBuilder()
-    .setColor(0xED4245)
-    .setTitle("⚠️ Casino Reseteado")
-    .setDescription(`El casino ha sido reiniciado por <@${message.author.id}>.`)
-    .addFields({ name: "📊 Usuarios afectados", value: `\`${resultado.count}\``, inline: true })
-    .setTimestamp();
-
-  await processingMsg.edit({ content: null, embeds: [embed] });
 }
