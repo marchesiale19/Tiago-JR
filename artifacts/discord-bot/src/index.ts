@@ -193,6 +193,17 @@ client.once(Events.ClientReady, (readyClient) => {
       "Error inicializando EasterEgg listener",
     );
   }
+
+  // Inicialización de Voice Streaks
+  try {
+    setupVoiceStreaks(readyClient);
+    console.log("✅ VoiceStreakService inicializado.");
+  } catch (err) {
+    logger.error(
+      { err },
+      "Error inicializando VoiceStreakService",
+    );
+  }
   
   // Inicialización de la base de datos
   import("./database/init")
@@ -204,17 +215,6 @@ client.once(Events.ClientReady, (readyClient) => {
           "La base de datos no está lista; se omite la inicialización de servicios dependientes.",
         );
         return;
-      }
-
-      // Inicialización de Voice Streaks
-      try {
-        setupVoiceStreaks(readyClient);
-        console.log("✅ VoiceStreakService inicializado.");
-      } catch (err) {
-        logger.error(
-          { err },
-          "Error inicializando VoiceStreakService",
-        );
       }
     })
     .catch((error) => {
