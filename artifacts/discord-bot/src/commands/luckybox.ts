@@ -1019,6 +1019,16 @@ async function checkLuckyboxDropLimit(
     return { allowed: true, remaining: 999, limit: 999 };
   }
 
+  if (usageKey === "admin") {
+    return {
+      allowed: false,
+      remaining: 0,
+      limit: 0,
+      reason:
+        "Las **Winter Box Escarcha** ya no se pueden dropear; se entregan con `-luckybox dar` para eventos o torneos.",
+    };
+  }
+
   if (isBoosterUser && usageKey !== "admin") {
     return {
       allowed: true,
@@ -1031,59 +1041,6 @@ async function checkLuckyboxDropLimit(
 
   const now = new Date();
   const usage = getDropUsage(guildId, now);
-
-  if (usageKey === "admin") {
-    if (!isWeekend(now)) {
-      return {
-        allowed: false,
-        remaining: 0,
-        limit: isBoosterUser ? 1 : 2,
-        reason:
-          "Las **Winter Box Escarcha** solamente pueden soltarse los sábados y domingos.",
-      };
-    }
-
-    if (isBoosterUser) {
-      const dayKey = getDateKey(now);
-      const boosterDayCount =
-        usage.boosterAdminDate === dayKey
-          ? Number(usage.boosterAdminCount ?? 0)
-          : 0;
-
-      if (boosterDayCount >= 1) {
-        return {
-          allowed: false,
-          remaining: 0,
-          limit: 1,
-          reason:
-            now.getDay() === 6
-              ? "Ya alcanzaste el límite de **1 Winter Box Escarcha** para hoy sábado."
-              : "Ya alcanzaste el límite de **1 Winter Box Escarcha** para hoy domingo.",
-        };
-      }
-      return { allowed: true, remaining: 1 - boosterDayCount, limit: 1 };
-    }
-
-    const dayKey = getDateKey(now);
-    const adminDayCount =
-      usage.adminDate === dayKey
-        ? Number(usage.adminDayCount ?? 0)
-        : 0;
-
-    if (adminDayCount >= 1) {
-      return {
-        allowed: false,
-        remaining: 0,
-        limit: 1,
-        reason:
-          now.getDay() === 6
-            ? "Ya se alcanzó el límite de **1 Winter Box Escarcha** para hoy sábado."
-            : "Ya se alcanzó el límite de **1 Winter Box Escarcha** para hoy domingo.",
-      };
-    }
-
-    return { allowed: true, remaining: 1 - adminDayCount, limit: 1 };
-  }
 
   if (usageKey === "common") {
     const remaining = Math.max(0, 6 - usage.common);
@@ -1150,6 +1107,17 @@ async function registerLuckyboxDrop(
           : 1;
       usage.adminDate = dayKey;
     }
+  } else if (!isAdminAbuseActive(guildId)) {
+    const isBoosterUser = Boolean(userId && LUCKYBOX_BOOSTER_USER_IDS.includes(userId));
+    if (!isBoosterUser) {
+      if (usageKey === "common") {
+        usage.common += 1;
+      } else if (usageKey === "rare") {
+        usage.rare += 1;
+      } else if (usageKey === "epic") {
+        usage.epic += 1;
+      }
+    }
   }
 
   await saveLuckyboxDropUsage();
@@ -1184,7 +1152,7 @@ export const activeLuckyboxDrops =
   >();
 
 const LUCKYBOX_BOOSTER_CHANNEL_ID =
-  "1453079776951537835";
+  "1583729684653285427";
 
 const LUCKYBOX_BOOSTER_ROLE_ID =
   "1453071091340808466";
@@ -3914,10 +3882,6 @@ export const data =
                   {
                     name: "Winter Box Épico",
                     value: "Winter Box Épico",
-                  },
-                  {
-                    name: "Winter Box Escarcha",
-                    value: "Winter Box Escarcha",
                   },
                 ),
           )
