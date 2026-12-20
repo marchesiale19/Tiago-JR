@@ -11,4 +11,6 @@ if (!apiKey) {
   );
 }
 
-export const unb = new UnbClient(apiKey);
+export const unb = new UnbClient(apiKey, {
+  maxRetries: 5,
+});
