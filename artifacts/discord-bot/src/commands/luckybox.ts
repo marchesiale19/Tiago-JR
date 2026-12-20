@@ -163,8 +163,8 @@ const LUCKYBOX_DROP_LOG_CHANNEL_ID =
 /*                              IDS DE ROLES                                  */
 /* ========================================================================== */
 
-const ROL_SEGURO_ID =
-  "1461499864457412865";
+const ROL_LOTERIA_ID =
+  "1543094546483781684";
 
 const ROL_QUEBRADO_ID =
   "1478210697199353976";
@@ -203,6 +203,7 @@ const ROL_SUPER_BOOSTER_ID = "1529006891605295276";
 type RewardType =
   | "positivo"
   | "negativo"
+  | "rol_loteria"
   | "rol_seguro"
   | "rol_quebrado"
   | "rol_esclavo_sady"
@@ -1158,6 +1159,7 @@ const LUCKYBOX_BOOSTER_ROLE_ID =
   "1453071091340808466";
 
 const ROLE_MAP: Record<string, string> = {
+  rol_loteria: ROL_LOTERIA_ID,
   rol_seguro: ROL_SEGURO_ID,
   rol_quebrado: ROL_QUEBRADO_ID,
   rol_esclavo_sady: ROL_ESCLAVO_SADY_ID,
@@ -1227,9 +1229,9 @@ export const RARE_LUCKYBOX_REWARDS = [
     probabilidad: "12.0%",
   },
   {
-    texto: `Rol <@&${ROL_SEGURO_ID}>`,
+    texto: `Rol <@&${ROL_LOTERIA_ID}>`,
     valor: 0,
-    tipo: "rol_seguro",
+    tipo: "rol_loteria",
     probabilidad: "8.0%",
   },
   {
@@ -1471,12 +1473,12 @@ export function pickReward(
   }
 
   if (nombreLower.includes("raro")) {
-    // Rol Raro: 8% Seguro -> 92% plata
+    // Rol Raro: 8% Lotería -> 92% plata
     if (roll < 8.0) {
       return {
-        texto: `Rol <@&${ROL_SEGURO_ID}>`,
+        texto: `Rol <@&${ROL_LOTERIA_ID}>`,
         valor: 0,
-        tipo: "rol_seguro",
+        tipo: "rol_loteria",
         probabilidad: "8.0%",
       };
     }
@@ -3109,7 +3111,7 @@ async function handleInfo(
     ].join("\n");
   } else if (lower.includes("raro")) {
     rangoTexto = `• **350,000 – 550,000 ${MONEDA_EMOJI}** — \`92.0% (ponderada)\``;
-    rolesTexto = `• Rol <@&${ROL_SEGURO_ID}> — \`8.0%\``;
+rolesTexto = `• Rol <@&${ROL_LOTERIA_ID}> — \`8.0%\``;
   } else {
     rangoTexto = `• **45,000 – 100,000 ${MONEDA_EMOJI}** — \`100.0% (ponderada)\``;
   }
