@@ -64,11 +64,11 @@ const WINTER_BOX_POOL: readonly WinterBoxName[] = [
 ];
 
 // Mapea el nombre mostrado en el embed al nombre de item que usa getLuckyboxItemId
-const WINTER_BOX_TO_LUCKYBOX_LOOKUP: Record<WinterBoxName, string> = {
-  "Winter Box Común": "Mr Lucky Común",
-  "Winter Box Rara": "Mr Lucky Raro",
-  "Winter Box Épico": "Mr Lucky Épico",
-  "Winter Box Escarcha": "Mr Lucky Admin",
+const WINTER_BOX_TO_LUCKYBOX_LOOKUP: Record<WinterBoxName, WinterBoxName> = {
+  "Winter Box Común": "Winter Box Común",
+  "Winter Box Rara": "Winter Box Raro",
+  "Winter Box Épico": "Winter Box Épico",
+  "Winter Box Escarcha": "Winter Box Escarcha",
 };
 
 type PetardoType = Exclude<BombType, "admin">;
@@ -389,8 +389,8 @@ async function executeOutcome(
 
     case "winter_box_random": {
       const boxNombre = pickRandomElement(WINTER_BOX_POOL);
+      const itemId = getLuckyboxItemId(WINTER_BOX_TO_LUCKYBOX_LOOKUP[boxNombre]);
       const lookupName = WINTER_BOX_TO_LUCKYBOX_LOOKUP[boxNombre];
-      const itemId = getLuckyboxItemId(lookupName);
       if (!itemId) {
         throw new Error(`No se encontró ID para la Winter Box "${boxNombre}" (${lookupName}).`);
       }
