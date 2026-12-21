@@ -19,7 +19,6 @@ const REQUIRED_TABLES = [
   "supervisores_estado",
   "logros",
   "logros_jugador",
-  "kakera_bank_transfers",
   "voice_streaks",
   "voice_streak_history",
   "voice_streak_rewards",
