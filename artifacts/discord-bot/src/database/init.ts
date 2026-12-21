@@ -22,7 +22,6 @@ const REQUIRED_TABLES = [
   "voice_streaks",
   "voice_streak_history",
   "voice_streak_rewards",
-  "math_challenges",
   "missions",
   "mission_progress",
   "staff_help_requests",
