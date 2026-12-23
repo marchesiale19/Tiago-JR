@@ -194,7 +194,7 @@ const GUILD_TOP_CASINO_ID = "1437644356977823884";
 
 const ROL_REQUERIDO_ABRIR_ID = "1543094224403308639";
 
-const ROL_SUPER_BOOSTER_ID = "1529006891605295276";
+const ROL_SUPER_BOOSTER_ID = "1579736764602519634";
 
 /* ========================================================================== */
 /*                                  TIPOS                                     */
@@ -402,7 +402,7 @@ export const COLLECT_ROLES = {
   },
 
   SUPER_BOOSTER: {
-    roleId: "1529006891605295276",
+    roleId: "1579736764602519634",
     roleName: "⚡ Super Booster",
     rewards: [],
   },
@@ -2751,7 +2751,7 @@ async function handleCollect(
             `<@&${COLLECT_ROLES.MIEMBRO_DEL_MES.roleId}>`,
             `<@&${COLLECT_ROLES.MEJOR_MIEMBRO.roleId}>`,
             `<@&${COLLECT_ROLES.EXITOSO.roleId}>`,
-            `<@&${ROL_SUPER_BOOSTER_ID}>`,
+            `<@&1579736764602519634>`,
             `<@&${ROL_REPARTIR_LUCKYBOX_ID}>`,
           ].join("\n"),
           inline: false,
