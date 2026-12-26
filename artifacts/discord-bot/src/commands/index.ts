@@ -55,6 +55,7 @@ import * as jackpot from "./jackpot";
 import * as topboosters from "./topboosters";
 import * as easteregg from "./easteregg";
 import * as calendario from "./calendario";
+import * as detonar from "./detonar";
 
 export interface BotCommand {
   data: {
@@ -137,6 +138,7 @@ commands.set(jackpot.data.name, jackpot);
 commands.set(topboosters.data.name, topboosters);
 commands.set(easteregg.data.name, easteregg);
 commands.set(calendario.data.name, calendario);
+commands.set(detonar.data.name, detonar);
 
 /* ============================================================
  * SISTEMA DE MISIONES
