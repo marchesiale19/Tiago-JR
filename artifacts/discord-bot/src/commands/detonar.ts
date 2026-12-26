@@ -64,6 +64,7 @@ const SHOP_BOMBS: Record<ShopBombType, ShopBombMeta> = {
   },
 };
 
+const BACKFIRE_CHANCE = 0.2;
 const BOMB_SAFE_ROLE_ID = "1461499864457412865";
 const BOMB_COIN_EMOJI = "<:MonedaServer:1524674026188967956>";
 const BOMB_EMOJI = "<:Bomba:1580421216680804352>";
@@ -226,9 +227,12 @@ async function handleDetonar(
       return;
     }
 
+const backfired = Math.random() < BACKFIRE_CHANCE;
+    const victim = backfired ? attacker : targetUser;
+
     // 1. Consumir 1 bomba del inventario del atacante
     await unb.removeInventoryItem(guild.id, attacker.id, bomb.itemId, 1);
-
+    
     // 2. Calcular castigo con la misma lógica de bomb.ts
     const penalty = pickBombReward(bomb.type);
 
@@ -252,14 +256,41 @@ async function handleDetonar(
       throw balanceErr;
     }
 
+try {
+      await unb.editUserBalance(
+        guild.id,
+        victim.id,
+        { cash: penalty },
+        backfired
+          ? `Backfire ${bomb.name} de ${attacker.id}`
+          : `Detonar ${bomb.name} por ${attacker.id}`,
+      );
+    } catch (balanceErr) {
+      try {
+        await unb.addInventoryItem(guild.id, attacker.id, bomb.itemId, 1);
+      } catch (rollbackErr) {
+        logger.error(
+          { rollbackErr, guildId: guild.id, attackerId: attacker.id, itemId: bomb.itemId },
+          "No se pudo revertir la bomba tras fallar editUserBalance.",
+        );
+      }
+      throw balanceErr;
+    }
+    
     // 3. Tirada de destrucción del rol seguro (misma lógica de bomb.ts)
-    const safeRoleResult = await tryRemoveSafeRole(guild, targetUser, bomb);
+const safeRoleResult = await tryRemoveSafeRole(guild, victim, bomb);
 
     const embed = new EmbedBuilder()
-      .setColor(0xff0000)
-      .setTitle(`${BOMB_EMOJI} ¡Bomba detonada!`)
+      .setColor(backfired ? 0xffa500 : 0xff0000)
+      .setTitle(
+        backfired
+          ? `${BOMB_EMOJI} ¡Te salió el tiro por la culata!`
+          : `${BOMB_EMOJI} ¡Bomba detonada!`,
+      )
       .setDescription(
-        `<@${attacker.id}> le lanzó un **${bomb.name}** a <@${targetUser.id}>.`,
+        backfired
+          ? `<@${attacker.id}> intentó lanzarle un **${bomb.name}** a <@${targetUser.id}>, pero se le detonó en la cara.`
+          : `<@${attacker.id}> le lanzó un **${bomb.name}** a <@${targetUser.id}>.`,
       )
       .addFields(
         {
@@ -268,8 +299,8 @@ async function handleDetonar(
           inline: true,
         },
         {
-          name: "🎯 Objetivo",
-          value: `<@${targetUser.id}>`,
+          name: backfired ? "💥 Víctima (Backfire)" : "🎯 Objetivo",
+          value: `<@${victim.id}>`,
           inline: true,
         },
         {
@@ -281,14 +312,14 @@ async function handleDetonar(
           ? [
               {
                 name: "🛡️ Rol seguro destruido",
-                value: `Se le quitó <@&${BOMB_SAFE_ROLE_ID}> a <@${targetUser.id}> (${safeRoleResult.chancePercent}%).`,
+                value: `Se le quitó <@&${BOMB_SAFE_ROLE_ID}> a <@${victim.id}> (${safeRoleResult.chancePercent}%).`,
                 inline: false,
               },
             ]
           : []),
       )
       .setFooter({
-        text: "Sistema de Bombas • Inventario verificado",
+        text: `Sistema de Bombas • ${backfired ? "Backfire (20%)" : "Impacto (80%)"}`,
       })
       .setTimestamp();
 
@@ -299,6 +330,8 @@ async function handleDetonar(
         guildId: guild.id,
         attackerId: attacker.id,
         targetId: targetUser.id,
+        backfired,
+        victimId: victim.id,
         bombType: bomb.type,
         itemId: bomb.itemId,
         penalty,
